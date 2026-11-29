@@ -12,6 +12,9 @@ max-jobs-per-second: 10
 max-status-checks-per-second: 1
 keep-going: true
 rerun-incomplete: true
+# resubmit a failed job up to twice: on EOS, jobs starting at the same time on different nodes can fail to create the
+# same new output directory (it is not yet visible on one of the nodes), and succeed when run again
+retries: 2
 printshellcmds: true
 # time to wait for the output files of a job to appear on the shared file system
 latency-wait: 180

@@ -101,6 +101,9 @@ With `--htcondor` (also through `run_all_chain.sh`) the jobs are submitted to HT
   compilations, downloads of the Pythia8 and Whizard cards from GitHub, fits and plots of the calibrations:
   `localrules` in the `Snakefile`) run on the submit machine, which must then have access to the network for the
   samples with downloaded cards; the batch nodes do not need it.
+- A failed job is submitted again up to twice (`retries` in the profile): on EOS, jobs starting at the same time on
+  different nodes can fail to create the same new output directory, which is not yet visible on one of the nodes
+  (`FileNotFoundError` in `.snakemake/htcondor/<rule>/*.err`, empty log of the job).
 - Snakemake must keep running on the submit machine until the end: on lxplus, run it in a `tmux` session (with a
   renewed Kerberos token, e.g. `k5reauth -f -- tmux new -s workflow`). If it is stopped, running the same command
   again resumes the workflow: the outputs already produced are kept, the incomplete ones are redone.
