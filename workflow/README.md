@@ -10,9 +10,9 @@ replace, step by step, `utils/runParallel.py` and `utils/run_all_chain.sh`:
   job splitting and the pool of processes of `runParallel.py`;
 - the samples are described in a configuration file instead of command-line options and flags in the scripts.
 
-Status: the generation, simulation, reconstruction and merging of the samples (phase 1), the sampling fractions and
-the upstream/downstream corrections (phase 2), the neighbour and noise maps, the X0 plots, the GDML file and the
-calibration xml files (phase 3), and the training and evaluation of the MVA calibration of the clusters (phase 4) are
+Status: the generation, simulation, reconstruction and merging of the samples, the sampling fractions and
+the upstream/downstream corrections, the neighbour and noise maps, the X0 plots, the GDML file and the
+calibration xml files, and the training and evaluation of the MVA calibration of the clusters are
 implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
 
 ## Setup
