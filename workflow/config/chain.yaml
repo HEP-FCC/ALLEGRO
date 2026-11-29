@@ -16,14 +16,15 @@
 #   thetas              gun: list of polar angles (degrees, default 90), one point per angle
 #   theta_range         gun: [min, max] (degrees), theta uniform in the range
 #   processes           pythia8: list of processes, i.e. names of the command files of FCC-config without .cmd
-#                       ($FCCCONFIG/Generator/Pythia8/<process>.cmd), e.g. p8_ee_Zqq_ecm91
-#   cmnd                pythia8: {process: command file} to use other command files
+#                       (FCCee/Generator/Pythia8/<process>.cmd, downloaded from GitHub), e.g. p8_ee_Zud_ecm91
+#   pythia8_ref         pythia8: branch, tag or commit of FCC-config with the command files (default winter2023), or
+#                       local for those of the FCC-config of env.sh ($FCCCONFIG/Generator/Pythia8)
 #   processes           whizard: list of processes, i.e. names of the Whizard cards of FCC-config without .sin
-#                       (FCCee/Generator/Whizard/<whizard_version>/<process>.sin in the branch winter2023, downloaded
-#                       from GitHub), e.g. wzp6_ee_mumuH_ecm240
+#                       (FCCee/Generator/Whizard/<whizard_version>/<process>.sin, downloaded from GitHub),
+#                       e.g. wzp6_ee_mumuH_ecm240
 #   whizard_ref         whizard: branch, tag or commit of FCC-config with the cards (default winter2023)
 #   whizard_version     whizard: directory of the cards (default v3.0.3)
-#   cards               whizard: {process: card} to use other cards
+#   cards               pythia8 and whizard: {process: card} to use other cards
 #   files               hepmc_file: {point name: HepMC file}
 #   generator_args      displaced_photons: extra options of utils/generate_displaced_photons.py
 #   events              number of events per point
@@ -100,10 +101,10 @@ samples:
     events: 100000
     drop_hits: *drop_hits
     reco: true
-  # Z->qq events generated with Pythia8
+  # Z->qq (q = u, d) events generated with Pythia8
   zqq:
     generator: pythia8
-    processes: [p8_ee_Zqq_ecm91]
+    processes: [p8_ee_Zud_ecm91]
     events: 10000
     events_per_job: 1000
     threads: 8

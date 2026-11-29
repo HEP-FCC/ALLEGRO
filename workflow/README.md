@@ -98,7 +98,9 @@ With `--htcondor` (also through `run_all_chain.sh`) the jobs are submitted to HT
 
 - The jobs are submitted by Snakemake with its HTCondor plugin (profile `profiles/htcondor`), which keeps up to 1000
   jobs in the queue and submits the next ones as they finish (and requests at most 64 cores per job). The light jobs (copies of scripts, links, small
-  compilations, fits and plots of the calibrations: `localrules` in the `Snakefile`) run on the submit machine.
+  compilations, downloads of the Pythia8 and Whizard cards from GitHub, fits and plots of the calibrations:
+  `localrules` in the `Snakefile`) run on the submit machine, which must then have access to the network for the
+  samples with downloaded cards; the batch nodes do not need it.
 - Snakemake must keep running on the submit machine until the end: on lxplus, run it in a `tmux` session (with a
   renewed Kerberos token, e.g. `k5reauth -f -- tmux new -s workflow`). If it is stopped, running the same command
   again resumes the workflow: the outputs already produced are kept, the incomplete ones are redone.
@@ -126,10 +128,12 @@ For each sample `<sample>` and point `<point>` (e.g. `gamma_E10000_th90`: partic
 | `<outdir>/<sample>/sim/<point>.root` | simulated events of the point (merged) |
 | `<outdir>/<sample>/reco/<point>.root` | reconstructed events of the point (merged) |
 | `<outdir>/<sample>/reco_scripts/` | reconstruction scripts of FCC-config used for the sample, with the constants of the sample |
+| `<outdir>/<sample>/cards/<point>.{cmd,sin}` | Pythia8 or Whizard card used for the point (downloaded from FCC-config, or copied from `cards:`) |
 | `<outdir>/<sample>/logs/{gen,sim,reco}/<point>/chunk<n>.log` | logs of the jobs |
 | `<outdir>/<sample>/benchmarks/{sim,reco}/<point>/chunk<n>.tsv` | running time and memory usage of the jobs |
 
-The outputs of the single jobs (`<point>/chunk<n>.root`) are deleted once merged, unless `keep_chunks` is `true` or
+The outputs of the single jobs (`<point>/chunk<n>.root`, and the generated events `gen/<point>/chunk<n>.{hepmc3,stdhep}`)
+are deleted once merged (the generated events once simulated), unless `keep_chunks` is `true` or
 lists the step, e.g. `keep_chunks: [reco]` to keep only the reconstruction files of the single jobs (the merged
 simulation is all the reconstruction needs). With `merge_sim: false` in a sample, its simulation is not merged: each reconstruction job reads the simulation file of
 one job, deleted once reconstructed unless `keep_chunks` includes `sim` (useful for large samples).
@@ -231,23 +235,27 @@ A sample has a generator and a list of points; each point is split in jobs (chun
 
 - `gun`: particle gun of ddsim, one point per particle, energy and theta (`energies`, `thetas`), or with energy and/or
   theta uniform in a range (`energy_range`, `theta_range`);
-- `pythia8`: events generated with Pythia8 with the official command files of FCC-config
-  (`$FCCCONFIG/Generator/Pythia8/<process>.cmd`, e.g. `processes: [p8_ee_Zqq_ecm91, p8_ee_ZH_ecm240]`; `$FCCCONFIG`
-  is set by `env.sh`: the local FCC-config, or that of the stack), one point per process. Other command files can
-  be given with `cmnd: {<process>: <file>}`;
+- `pythia8`: events generated with Pythia8 with the command files of FCC-config, one point per process, e.g.
+  `processes: [p8_ee_Zud_ecm91, p8_ee_ZH_ecm240]` (`FCCee/Generator/Pythia8/<process>.cmd`);
 - `whizard`: events generated with Whizard (hadronised with Pythia6, as in the official FCC-ee samples) with the cards
-  of FCC-config, one point per process, e.g. `processes: [wzp6_ee_mumuH_ecm240, wzp6_ee_eeH_ecm240]`. The cards are in
-  the branch `winter2023` of FCC-config, not in the FCC-config used for the reconstruction: the card of each process
-  is downloaded from GitHub (`FCCee/Generator/Whizard/<whizard_version>/<process>.sin`, default `v3.0.3`) at the
-  branch, tag or commit `whizard_ref` (default `winter2023`; a commit makes the production reproducible), and saved
-  in `<outdir>/<sample>/whizard/`. The download is done by Snakemake on the machine where it runs (also with
-  HTCondor). Other cards can be given with `cards: {<process>: <file>}`. Each job compiles and integrates the process
-  (about one minute for simple processes) before generating its events, so jobs of a few events are inefficient;
-  the cards writing LHEF files (for a separate parton shower) cannot be used;
+  of FCC-config, one point per process, e.g. `processes: [wzp6_ee_mumuH_ecm240, wzp6_ee_eeH_ecm240]`
+  (`FCCee/Generator/Whizard/<whizard_version>/<process>.sin`, default `v3.0.3`). Each job compiles and integrates the
+  process (about one minute for simple processes) before generating its events, so jobs of a few events are
+  inefficient; the cards writing LHEF files (for a separate parton shower) cannot be used;
 - `displaced_photons`: events generated with `utils/generate_displaced_photons.py` (a different vertex in every event);
 - `multiparticle_gun`: several particles per event (`utils/generate_multiparticle_gun.py`, the gun of the MLPF studies
   with the same configuration keys), one point per entry of `guns`;
 - `hepmc_file`: events read from existing HepMC files.
+
+The cards of the official FCC-ee productions, for Pythia8 and Whizard, are in the branch `winter2023` of FCC-config,
+not in the FCC-config used for the reconstruction (that of the stack, or the local one). The Pythia8 cards of
+`winter2023` also include the beam spot (vertex spread), unlike most of those of `main`. The card of each process is
+then downloaded from GitHub at the branch, tag or commit `pythia8_ref` or `whizard_ref` (default `winter2023`; a
+commit makes the production reproducible even if the branch changes) and saved in `<outdir>/<sample>/cards/`. The
+download is done by Snakemake on the machine where it runs, also when the jobs run on HTCondor. With
+`pythia8_ref: local` the Pythia8 command files of the FCC-config of `env.sh` (`$FCCCONFIG/Generator/Pythia8`) are
+used instead, e.g. for `p8_ee_Zqq_ecm91`, which exists only in `main`. Other cards can be given with
+`cards: {<process>: <file>}`.
 
 The same physics can be generated with Pythia8 or with Whizard, by choosing the generator and the processes of the
 sample, e.g. ZH at 240 GeV with `generator: pythia8` and `processes: [p8_ee_ZH_ecm240]`, or with `generator: whizard`

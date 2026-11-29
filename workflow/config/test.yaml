@@ -1,5 +1,5 @@
-# Small test of the workflow, with all the generators (a few minutes on a multi-core machine; the Whizard card is
-# downloaded from GitHub).
+# Small test of the workflow, with all the generators (a few minutes on a multi-core machine; the cards of Pythia8
+# and Whizard are downloaded from GitHub).
 # The first samples have seed 0, so that they produce the same events as runParallel.py with initialSeed = 0:
 #   runParallel.py --outDir clusters --nEvt 20 --particles gamma --energies 10000 20000 --sim / --reco
 #   runParallel.py --outDir production --nEvt 4 --particles gamma pi0 --simprod / --recprod
@@ -40,7 +40,7 @@ samples:
     seed: 0
   zqq:
     generator: pythia8
-    processes: [p8_ee_Zqq_ecm91]
+    processes: [p8_ee_Zud_ecm91]
     events: 10
     events_per_job: 5
     threads: 2
