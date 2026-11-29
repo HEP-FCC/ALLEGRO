@@ -1,0 +1,102 @@
+# Calibration steps and samples of utils/run_all_chain.sh (simulation and reconstruction steps), as an example.
+# usage (from run/): ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml
+# A subset of the samples can be produced by giving the targets, e.g. results/clusters/reco/gamma_E10000_th90.root,
+# or with --config, e.g. --config 'outdir=paper_LArPb'.
+#
+# Parameters of a sample:
+#   generator           gun (ddsim particle gun, default), pythia8, displaced_photons, multiparticle_gun, hepmc_file
+#   guns                multiparticle_gun: one point per entry, {name: {key: value}} with the keys of the MLPF gun
+#                       (npart_range, eta_range or costheta_range, mom_range [GeV], drmax, pid_list) and optionally
+#                       config (configuration file of the MLPF gun format), see utils/generate_multiparticle_gun.py
+#   particles           gun and displaced_photons: list of particles (default e-)
+#   energies            gun: list of energies (MeV), one point per energy
+#   energy_range        gun: [min, max] (MeV), energy uniform in the range
+#   energy_bins         gun and displaced_photons: edges (MeV) of energy intervals; the jobs cycle over the intervals
+#   thetas              gun: list of polar angles (degrees, default 90), one point per angle
+#   theta_range         gun: [min, max] (degrees), theta uniform in the range
+#   processes           pythia8: list of processes, using config/pythia8/<process>.cmnd
+#   cmnd                pythia8: {process: command file} to use other command files
+#   files               hepmc_file: {point name: HepMC file}
+#   generator_args      displaced_photons: extra options of utils/generate_displaced_photons.py
+#   events              number of events per point
+#   events_per_job      events per simulation job (auto: as runParallel.py)
+#   threads             threads of each ddsim job
+#   drop_hits           detectors whose hits are not saved
+#   sim_args            extra arguments of ddsim
+#   seed                seed of the first job is seed+1 (default: different for each sample; 0 = as runParallel.py with initialSeed = 0)
+#   reco                run the reconstruction (default false)
+#   sim_from            reconstruct the simulation of another sample
+#   reco_args           extra arguments of run_digi_reco.py
+#   reco_constants      constants of run_digi_reco_common.py to change
+#   reco_events_per_job events per reconstruction job (default 500)
+#   merge_sim           merge the simulation of the jobs into one file per point (default true); with false, each
+#                       reconstruction job reads the simulation of one job (reco_events_per_job is ignored) and the
+#                       simulation files are deleted once reconstructed, unless keep_chunks includes sim (needs reco)
+#   merge_reco          merge the reconstruction of the jobs into one file per point (default true)
+#   data_folder         neighbour and noise maps, relative to outdir (default: reco.data_folder)
+
+# neighbour and noise maps made by the workflow in <outdir>/data, when they are missing
+reco:
+  data_folder: data
+  maps: true
+
+# Calibration steps (see config.yaml for the samples of the sampling fractions and of the corrections).
+# use: [sampling, upstream] passes their results to the following steps and to the reconstruction; empty, the
+# constants written in the scripts are used (as useUpdatedCalibrations = False in runParallel.py).
+calibration:
+  targets: [gdml, xml, x0, neighbours, noise, sampling, upstream]
+  use: []
+
+# MVA calibration of the clusters (doMVATraining), trained on the sample training and evaluated on clusters
+mva:
+  targets: [train, evaluate]
+  training_sample: training
+  evaluation_sample: clusters
+  device: cpu
+
+# detectors whose hits are not saved in the large productions (as in runParallel.py --simprod)
+_drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
+                        MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+
+samples:
+  # doClustersForMVATraining
+  training:
+    particles: [gamma]
+    energy_range: [100, 105000]
+    theta_range: [40, 140]
+    events: 300000
+    drop_hits: *drop_hits
+    reco: true
+  # doClustersForMVAEvaluation
+  clusters:
+    particles: [gamma]
+    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+    events: 5000
+    reco: true
+  # doClustersWithCalibrations
+  clusters_smallSWcluster:
+    sim_from: clusters
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID"
+  # doSimulation + doReconstruction
+  reconstruction:
+    particles: [gamma]
+    energies: [10000]
+    theta_range: [155, 170]
+    events: 10
+    reco: true
+  # doProductionSim + doProductionReco
+  production:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    events: 100000
+    drop_hits: *drop_hits
+    reco: true
+  # Z->qq events generated with Pythia8
+  zqq:
+    generator: pythia8
+    processes: [Zqq]
+    events: 10000
+    events_per_job: 1000
+    threads: 8
+    reco: true

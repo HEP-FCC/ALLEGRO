@@ -1,0 +1,130 @@
+# Snakefile
+# ALLEGRO calibration, simulation and reconstruction workflow
+#
+# The calibration steps to run and the samples to produce are defined in the configuration (config/config.yaml for the defaults, plus
+# the files given with --configfile): see README.md. Run it with run.sh, which sets up a clean
+# environment and the default profile.
+#
+# ---------------------------------------------------------------------------------------------------
+# How Snakemake works (short introduction)
+# ---------------------------------------------------------------------------------------------------
+# A Snakemake workflow is a set of *rules*. Each rule says how to produce some output files from some
+# input files, e.g. (simplified):
+#
+#     rule simulate:
+#         input:  "{sample}/gen/{point}/chunk{chunk}.hepmc3"
+#         output: "{sample}/sim/{point}/chunk{chunk}.root"
+#         shell:  "ddsim --inputFiles {input} --outputFile {output}"
+#
+# The names in braces in input/output ({sample}, {point}, {chunk}) are *wildcards*: a rule is a
+# template that can produce many files. Snakemake works backwards from the files you ask for (the
+# *targets*): for each requested file it looks for the rule whose output pattern matches it, deduces
+# the values of the wildcards from the file name (e.g. sample=zqq, point=Zqq, chunk=3), fills them
+# into the input patterns, and then looks for the rules producing those inputs, and so on. This builds
+# a graph of jobs (DAG = directed acyclic graph). A job is run only if its output is missing or older
+# than its inputs (or if its command/parameters changed), and jobs that do not depend on each other
+# run in parallel, within the cores and memory given on the command line.
+#
+# The files are ordinary Python plus the rule syntax: everything outside the rules (functions,
+# variables, imports) is Python code run when the Snakefile is read.
+#
+# In this workflow the chain for one sample is (each step is a rule, in rules/*.smk):
+#
+#   generate (Pythia8 / displaced photons, only if the sample does not use the ddsim particle gun)
+#     -> simulate (ddsim, one job per chunk of events)
+#     -> merge (hadd of the chunks of a point: <outdir>/<sample>/sim/<point>.root)
+#     -> reconstruct (k4run run_digi_reco.py on blocks of events of the merged simulation)
+#     -> merge (<outdir>/<sample>/reco/<point>.root)
+#
+# plus some helper rules (reco_scripts, sim_steering, build_pythia8_generator, build_max_tree_size).
+#
+# The calibration chain comes before it (each line is a file of rules, with its steps):
+#
+#   geometry.smk     gdml, calibration_xml (compact files of the ECAL barrel for the calibration),
+#                    material_scan -> material_plots (X0 plots)
+#   maps.smk         neighbour_map; ecal_barrel_capacitances -> ecal_barrel_noise, ecal_endcap_noise
+#                    -> noise_map; data_link (names expected by the reconstruction)
+#   calibration.smk  sampling fractions and upstream/downstream corrections of the ECAL barrel, from
+#                    electrons simulated (by the same rule simulate) in the ECAL barrel alone
+#
+# The two chains are connected only through files: the reconstruction jobs take as inputs the maps
+# (with reco: maps: true) and, through reco_scripts, the constants (with calibration: use:). Snakemake
+# then runs the calibration steps that are needed, in the right order, before the reconstruction.
+#
+# The target files are listed by all_targets() in rules/common.smk, from the configuration.
+#
+# Useful commands (all options are passed through run.sh to snakemake):
+#   run.sh -n --configfile X.yaml                 dry run: show the jobs that would be run
+#   run.sh -n -p --configfile X.yaml              ... also printing their shell commands
+#   run.sh --configfile X.yaml <file>             produce only <file> (and what it needs)
+#   run.sh --configfile X.yaml --dag | dot -Tpdf > dag.pdf    draw the graph of jobs
+#   run.sh --configfile X.yaml --summary          status of every output file
+# ---------------------------------------------------------------------------------------------------
+
+# Load the default configuration into the Python dict "config". Files given with --configfile on the
+# command line are loaded afterwards and override/extend these values; --config key=value overrides
+# single values. workflow.source_path() makes the path relative to this Snakefile, not to the directory
+# where snakemake is run.
+configfile: workflow.source_path("config/config.yaml")
+
+
+# The rules are split in several files, which are simply included here (as if their text were pasted).
+# common.smk must come first: it defines the variables and helper functions used by the other files.
+include: "rules/common.smk"
+include: "rules/generation.smk"
+include: "rules/simulation.smk"
+include: "rules/geometry.smk"
+include: "rules/maps.smk"
+include: "rules/calibration.smk"
+include: "rules/reconstruction.smk"
+include: "rules/merge.smk"
+include: "rules/mva.smk"
+
+
+# The first rule of the Snakefile is the default target, used when no target is given on the command
+# line. By convention it is called "all": it has no output and no command, only inputs, so asking for
+# it means asking for all the final files of the configured samples and calibration steps.
+rule all:
+    input:
+        all_targets(),
+
+
+# Rules run on the submit machine when the jobs are submitted to a batch system (run.sh --htcondor): those with
+# short commands (copies, links, small compilations, fits and plots of the calibrations). The other jobs
+# (generation, simulation, reconstruction, merging, maps, material scans, MVA) are submitted to the batch system.
+localrules:
+    all,
+    reco_scripts,
+    sim_steering,
+    data_link,
+    calibration_xml,
+    build_max_tree_size,
+    build_pythia8_generator,
+    merge_calibration,
+    sampling_fractions,
+    sampling_fractions_reference,
+    sampling_fractions_study,
+    upstream_fits,
+    upstream_fit_results,
+    upstream_corrections,
+    material_plots,
+    ecal_barrel_capacitances,
+    ecal_barrel_noise,
+
+
+# HTCondor (run.sh --htcondor sets ALLEGRO_WORKFLOW_HTCONDOR): the HTCondor plugin requests the memory of a job from
+# its resource htcondor_request_mem_mb (not mem_mb), and the jobs start with an empty environment (getenv = false),
+# so every rule gets htcondor_request_mem_mb equal to its mem_mb, and HOME and USER (the software stack is then
+# set up by env.sh in each job, as in local runs)
+if os.environ.get("ALLEGRO_WORKFLOW_HTCONDOR"):
+    import copy
+    from snakemake.resources import Resource
+
+    for _rule in workflow.rules:
+        if "mem_mb" in _rule.resources and "htcondor_request_mem_mb" not in _rule.resources:
+            # same value (or function computing it) as mem_mb, under the name used by the plugin
+            _mem = copy.copy(_rule.resources["mem_mb"])
+            _mem.name = "htcondor_request_mem_mb"
+            _rule.resources["htcondor_request_mem_mb"] = _mem
+        if "environment" not in _rule.resources:
+            _rule.resources["environment"] = Resource("environment", f"HOME={os.environ['HOME']} USER={os.environ['USER']}")

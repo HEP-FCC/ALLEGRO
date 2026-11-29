@@ -1,0 +1,25 @@
+# HTCondor profile (run.sh --htcondor): the jobs are submitted to HTCondor with the HTCondor plugin of Snakemake,
+# except the light ones (localrules in the Snakefile), which run on the submit machine. The work area and the
+# output directory must be on a file system shared with the batch nodes (e.g. AFS or EOS at CERN).
+executor: htcondor
+# maximum number of jobs submitted at the same time, cores for the local rules, and maximum number of cores of a
+# job submitted to HTCondor (without it, Snakemake would reduce the threads of the jobs to 1)
+jobs: 1000
+local-cores: 4
+cores: 64
+# rate of submission and of the checks of the status of the jobs
+max-jobs-per-second: 10
+max-status-checks-per-second: 1
+keep-going: true
+rerun-incomplete: true
+printshellcmds: true
+# time to wait for the output files of a job to appear on the shared file system
+latency-wait: 180
+show-failed-logs: true
+# directory of the HTCondor logs (stdout and stderr) of the jobs, in the working directory
+htcondor-jobdir: .snakemake/htcondor
+# default resources of the jobs. The memory of a job (htcondor_request_mem_mb) is set from mem_mb in the Snakefile.
+# lxplus: maximum running time of a job, e.g. espresso (20 min), microcentury (1 h), longlunch (2 h), workday (8 h),
+# tomorrow (1 day), testmatch (3 days); for single rules: --set-resources "simulate:classad_JobFlavour='tomorrow'"
+default-resources:
+  - "classad_JobFlavour='workday'"

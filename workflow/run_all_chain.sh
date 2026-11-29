@@ -1,0 +1,238 @@
+#!/usr/bin/bash
+
+# run_all_chain.sh
+# the steps of utils/run_all_chain.sh, run with the Snakemake workflow instead of runParallel.py
+#
+# usage, from the directory where the outputs should go (e.g. run/):
+#   ../ALLEGRO/workflow/run_all_chain.sh [snakemake options]
+# e.g. -n for a dry run (the list of the jobs is printed at the end), --cores 32, --forcerun noise_map, or
+# --htcondor to submit the jobs to HTCondor (see run.sh and README.md)
+#
+# The steps are selected with the same flags as in utils/run_all_chain.sh. The script writes a configuration file
+# of the workflow, $runname/log/workflow_config.yaml, with the calibration steps and the samples of the selected
+# steps, and runs the workflow once for all of them: Snakemake runs the jobs of all the steps at the same time, in
+# the order required by their dependencies, and skips the outputs that are already there and up to date. Steps
+# already done can therefore stay selected; to redo one, remove its outputs or use --forcerun <rule>.
+#
+# Differences with utils/run_all_chain.sh:
+# - the outputs are those of the workflow (see README.md), e.g. $runname/sampling/SF.json,
+#   $runname/upstream/corr_params_1d.json, $runname/geometry/plots, $runname/data, $runname/<sample>/{sim,reco};
+#   the simulation and the reconstruction of a sample are in the same directory (e.g. production/sim and
+#   production/reco instead of production_simulation and production_reconstruction);
+# - the calibration xml files are written in $runname/geometry/xml, and k4geo, ALLEGRO and FCC-config are never
+#   modified;
+# - with useUpdatedCalibrations=1 (as useUpdatedCalibrations = True in runParallel.py) the sampling fractions are
+#   also used for the noise of the ECAL barrel, besides the upstream corrections and the reconstruction;
+# - with makeMaps=1 the reconstruction makes the neighbour and noise maps in $runname/data if they are missing,
+#   also when doNeighbourMaps and doNoiseMaps are 0;
+# - doStudySFvsETheta writes the plots in $runname/sampling_vs_{energy,theta}/plots;
+# - doMVATraining trains the MVA calibration with the scripts of ALLEGRO/mva_cluster_calibrations (LightGBM, not
+#   XGBoost) on the photons of doClustersForMVATraining, and doMVAEvaluation evaluates it on the photons of
+#   doClustersForMVAEvaluation: models, plots and results in $runname/mva/{models,plots,data}. The samples are
+#   produced if needed, also if doClustersForMVATraining and doClustersForMVAEvaluation are 0.
+
+# runname="paper_LArPb"
+runname="test"
+# compact file of the detector, relative to $K4GEO
+xmldir=FCCee/ALLEGRO/compact/ALLEGRO_o1_v03
+xmlfileFullDet=ALLEGRO_o1_v03
+# base name of xml file for ECal barrel - should be the same in ALLEGRO_o1_v03.xml
+xmlfileECal=ECalBarrel_thetamodulemerged
+
+# number of threads of each ddsim job
+nThreads=8
+
+# create GDML for event display
+doGDML=0
+# create xml files needed for sampling and upstream/downstream correction studies
+doCalibrationFiles=0
+# create plots of X/XO
+doX0plots=0
+# create maps of cell neighbours for topoclustering
+doNeighbourMaps=0
+# calculate sampling fractions
+doSamplingFractions=0
+# study SF vs E, theta
+doStudySFvsETheta=0
+# create map of cell noise for topoclustering and noise tools
+doNoiseMaps=0
+# calculate up/downstream corrections
+doUpDownStreamCorrections=0
+# produce photon samples for training the MVA energy calibration
+doClustersForMVATraining=0
+# train the energy MVA calibration (LightGBM, with ALLEGRO/mva_cluster_calibrations; device: cpu or gpu)
+doMVATraining=0
+mvaDevice=cpu
+# produce photon samples for testing the MVA energy calibration
+doClustersForMVAEvaluation=0
+# evaluate the energy MVA calibration (response and resolution vs energy)
+doMVAEvaluation=0
+# produce clusters adding also output of MVA calibration and photonID tool
+doClustersWithCalibrations=0
+
+doSimulation=0
+doReconstruction=0
+doProductionSim=0
+doProductionReco=0
+
+# use the sampling fractions and the upstream/downstream corrections computed here in the following steps
+# (as useUpdatedCalibrations in runParallel.py)
+useUpdatedCalibrations=0
+# make the neighbour and noise maps in $runname/data if the reconstruction needs them and they are missing
+makeMaps=1
+
+# keep the outputs of the single jobs after merging them: false, true, or a list of steps, e.g. [sim, reco]
+keepChunks=false
+
+workflowdir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p $runname/log
+
+exec_cmd() {
+    local cmd="$1"
+    local log="$2"
+    echo
+    echo "Executing command $cmd"
+    echo "Output will be recorded in file $log"
+    echo
+    eval "$cmd" >"$log" 2>&1
+    retcode=$?
+    if [ $retcode -eq 0 ]; then
+	echo -e "\e[1;42mDONE\e[0m"
+	echo
+    else
+	echo -e "\e[1;41mFAILED\e[0m (see $log)"
+	exit $retcode
+    fi
+}
+
+yesno() { (( $1 > 0 )) && echo true || echo false; }
+
+# Calibration steps
+targets=()
+(( doGDML > 0 )) && targets+=(gdml)
+(( doCalibrationFiles > 0 )) && targets+=(xml)
+(( doX0plots > 0 )) && targets+=(x0)
+(( doNeighbourMaps > 0 )) && targets+=(neighbours)
+(( doSamplingFractions > 0 )) && targets+=(sampling)
+(( doStudySFvsETheta > 0 )) && targets+=(sampling_vs_energy sampling_vs_theta)
+(( doNoiseMaps > 0 )) && targets+=(noise)
+(( doUpDownStreamCorrections > 0 )) && targets+=(upstream)
+use=()
+(( useUpdatedCalibrations > 0 )) && use=(sampling upstream)
+mvatargets=()
+(( doMVATraining > 0 )) && mvatargets+=(train)
+(( doMVAEvaluation > 0 )) && mvatargets+=(evaluate)
+
+config=$runname/log/workflow_config.yaml
+cat > $config <<EOF
+# written by $(realpath "$0") on $(date)
+outdir: $runname
+detector: $xmldir/$xmlfileFullDet.xml
+keep_chunks: $keepChunks
+reco:
+  data_folder: data
+  maps: $(yesno $makeMaps)
+calibration:
+  targets: [$(IFS=,; echo "${targets[*]}")]
+  use: [$(IFS=,; echo "${use[*]}")]
+  ecal_barrel_xml: $xmlfileECal
+  # e-, 20 GeV, flat theta spectrum (30-150 degrees), 10000 events: see config/config.yaml
+  sampling:
+    threads: $nThreads
+  # e-, 10-100 GeV at 90 degrees, and 50-90 degrees at 10 GeV, 2000 events per point: see config/config.yaml
+  sampling_vs_energy:
+    threads: $nThreads
+  sampling_vs_theta:
+    threads: $nThreads
+  # e-, 1-100 GeV, theta 85-95 degrees, 5000 events per energy: see config/config.yaml
+  upstream:
+    threads: $nThreads
+mva:
+  targets: [$(IFS=,; echo "${mvatargets[*]}")]
+  training_sample: training
+  evaluation_sample: clusters
+  device: $mvaDevice
+sample_defaults:
+  threads: $nThreads
+# detectors whose hits are not saved in the large productions (as in runParallel.py --simprod)
+_drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
+                        MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+samples:
+EOF
+
+# Samples
+nsamples=0
+add_sample() {
+    cat >> $config
+    nsamples=$((nsamples + 1))
+}
+if (( doClustersForMVATraining > 0 || doMVATraining > 0 )); then
+    # runParallel.py --nEvt 300000 --particles gamma --simprod/--recprod --thetaMinMax 40 140
+    add_sample <<EOF
+  training:
+    particles: [gamma]
+    energy_range: [100, 105000]
+    theta_range: [40, 140]
+    events: 300000
+    drop_hits: *drop_hits
+    reco: true
+EOF
+fi
+if (( doClustersForMVAEvaluation > 0 || doMVAEvaluation > 0 || doClustersWithCalibrations > 0 )); then
+    # runParallel.py --nEvt 5000 --particles gamma --energies 300 ... 100000 --clusters
+    # (only simulated if the clusters with calibrations are made without the clusters for the evaluation)
+    add_sample <<EOF
+  clusters:
+    particles: [gamma]
+    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+    events: 5000
+    reco: $(yesno $((doClustersForMVAEvaluation + doMVAEvaluation)))
+EOF
+fi
+if (( doClustersWithCalibrations > 0 )); then
+    # runParallel.py ... --clusters --simInput $runname/clusters --calibrateClusters --runPhotonID
+    add_sample <<EOF
+  clusters_smallSWcluster:
+    sim_from: clusters
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID"
+EOF
+fi
+if (( doSimulation > 0 || doReconstruction > 0 )); then
+    # gamma, 10 GeV, 155-170 degrees, 10 events (--sim, then --reco)
+    add_sample <<EOF
+  reconstruction:
+    particles: [gamma]
+    energies: [10000]
+    theta_range: [155, 170]
+    events: 10
+    reco: $(yesno $doReconstruction)
+EOF
+fi
+if (( doProductionSim > 0 || doProductionReco > 0 )); then
+    # runParallel.py --nEvt 100000 --particles gamma pi0 --simprod, then --recprod
+    add_sample <<EOF
+  production:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    events: 100000
+    drop_hits: *drop_hits
+    reco: $(yesno $doProductionReco)
+EOF
+fi
+(( nsamples == 0 )) && echo "  {}" >> $config
+
+if (( ${#targets[@]} > 0 || ${#mvatargets[@]} > 0 || nsamples > 0 )); then
+    echo "Running the workflow for the calibration steps [${targets[*]}], the MVA steps [${mvatargets[*]}] and $nsamples samples..."
+    log=$runname/log/workflow.log
+    # printf %q quotes the options, e.g. --config 'calibration={...}', since exec_cmd evaluates the command
+    exec_cmd "$workflowdir/run.sh --configfile $config $(printf '%q ' "$@")" "$log"
+    # dry run: print the number of jobs of each rule
+    for arg in "$@"; do
+	if [ "$arg" = "-n" ] || [ "$arg" = "--dry-run" ] || [ "$arg" = "--dryrun" ]; then
+	    sed -n '/^Job stats/,/^$/{p;/^$/q}' "$log"
+	    break
+	fi
+    done
+fi
+

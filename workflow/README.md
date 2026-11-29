@@ -1,0 +1,305 @@
+# ALLEGRO workflow with Snakemake
+
+This directory contains a [Snakemake](https://snakemake.readthedocs.io) workflow for the production of the ALLEGRO
+samples (event generation, simulation, reconstruction) and of the calibration files they need. It is meant to
+replace, step by step, `utils/runParallel.py` and `utils/run_all_chain.sh`:
+
+- each step is a rule that produces files from other files, so that the dependencies between the steps are explicit
+  and only the missing or outdated outputs are produced again;
+- the jobs are scheduled by Snakemake on the available cores and memory (and later on a batch system), instead of the
+  job splitting and the pool of processes of `runParallel.py`;
+- the samples are described in a configuration file instead of command-line options and flags in the scripts.
+
+Status: the generation, simulation, reconstruction and merging of the samples (phase 1), the sampling fractions and
+the upstream/downstream corrections (phase 2), the neighbour and noise maps, the X0 plots, the GDML file and the
+calibration xml files (phase 3), and the training and evaluation of the MVA calibration of the clusters (phase 4) are
+implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
+
+## Setup
+
+Once:
+
+```bash
+cd ALLEGRO/workflow
+./setup.sh
+```
+
+This creates a Python virtual environment `.venv` with Snakemake and its plugin to submit the jobs to HTCondor
+(`snakemake-executor-plugin-htcondor`). Snakemake uses its own Python (an LCG Python 3.13
+from cvmfs by default, another one can be given as argument of `setup.sh`), independent of the Key4hep stack.
+
+The software used by the jobs is the one set up by `env.sh` in the directory of the local packages (`basedir` in the
+configuration, by default the parent directory of the ALLEGRO repository), i.e. the same as when running
+`source env.sh` by hand. `run.sh` starts Snakemake in a clean environment, and every job sources `env.sh` itself
+(this takes ~2 s), as it will have to do on a batch system. So it does not matter whether `run.sh` is called from a
+fresh shell or from a shell with the stack already set up.
+
+## Usage
+
+From the directory where the outputs should go (e.g. `run/`):
+
+```bash
+# show what would be done (dry run)
+../ALLEGRO/workflow/run.sh -n --configfile ../ALLEGRO/workflow/config/chain.yaml
+# produce all the samples of the configuration
+../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml
+# produce only some outputs
+../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml results/clusters/reco/gamma_E10000_th90.root
+# change some values of the configuration from the command line
+../ALLEGRO/workflow/run.sh --configfile my_samples.yaml --config outdir=paper_LArPb
+# produce only the calibration files (no samples): maps, sampling fractions and corrections
+../ALLEGRO/workflow/run.sh --config outdir=results 'calibration={targets: [neighbours, noise, sampling, upstream]}'
+```
+
+`run_all_chain.sh` is the equivalent of `utils/run_all_chain.sh`: the steps are selected with the same flags at the
+top of the script, which writes the configuration of the workflow (`<runname>/log/workflow_config.yaml`) and runs it
+(`../ALLEGRO/workflow/run_all_chain.sh -n` for a dry run). The differences with the old script are listed in its
+header.
+
+Any Snakemake option can be given to `run.sh` (e.g. `--cores 32`, `--resources mem_mb=200000`, `--keep-going`,
+`--rerun-triggers mtime`). By default all the cores are used and the memory of the jobs is limited to 90% of the
+memory of the machine.
+
+`config/config.yaml` contains the defaults; `config/chain.yaml` contains, as an example, the calibration steps and the
+samples of the simulation and reconstruction steps of `run_all_chain.sh`, with the description of all the parameters
+of a sample.
+
+## Running on different machines
+
+The same workflow and the same configuration of the samples can be run on different machines, e.g. on a local
+machine with many cores and a GPU, and on lxplus with HTCondor. What changes is:
+
+- where the jobs run: on the local machine by default, on HTCondor with `run.sh --htcondor` (see below);
+- a few settings of the machine: the output directories (`outdir`, `sim_outdir`), the threads of the simulation
+  jobs, the device of the MVA training. These can be put in a small file given after the configuration of the
+  samples: Snakemake merges the configuration files in order, so the second one overrides the values of the first
+  (but not those set for single samples, e.g. `threads:` of a sample).
+
+Two examples are in `config/`: `site_local.yaml` (local machine: 8 threads per simulation job, MVA on the GPU) and
+`site_lxplus.yaml` (lxplus: 4 threads per job, MVA on CPU, outputs to be put on EOS). Copy and adapt them, e.g.
+
+```bash
+# local machine
+../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml site.yaml
+# lxplus
+../ALLEGRO/workflow/run.sh --htcondor --configfile ../ALLEGRO/workflow/config/chain.yaml site.yaml
+```
+
+`setup.sh` has to be run once in each clone of ALLEGRO. The software of the jobs is always the one set up by
+`env.sh` of the work area on that machine.
+
+## Running on HTCondor
+
+With `--htcondor` (also through `run_all_chain.sh`) the jobs are submitted to HTCondor, e.g. from lxplus:
+
+```bash
+../ALLEGRO/workflow/run.sh --htcondor --configfile my_samples.yaml
+```
+
+- The jobs are submitted by Snakemake with its HTCondor plugin (profile `profiles/htcondor`), which keeps up to 1000
+  jobs in the queue and submits the next ones as they finish (and requests at most 64 cores per job). The light jobs (copies of scripts, links, small
+  compilations, fits and plots of the calibrations: `localrules` in the `Snakefile`) run on the submit machine.
+- Snakemake must keep running on the submit machine until the end: on lxplus, run it in a `tmux` session (with a
+  renewed Kerberos token, e.g. `k5reauth -f -- tmux new -s workflow`). If it is stopped, running the same command
+  again resumes the workflow: the outputs already produced are kept, the incomplete ones are redone.
+- The work area with the local packages (`basedir`, where `env.sh` is), the ALLEGRO repository with `.venv`, and
+  the output directory must be on a file system shared with the batch nodes (AFS or EOS at CERN, e.g.
+  `--config outdir=/eos/user/...`): the jobs read and write the files directly, without transfers, and every job
+  sets up the software stack with `env.sh`, as in local runs.
+- Resources of the jobs: the number of cores is `threads` (e.g. `threads` of a sample), the memory is `mem_mb`
+  (e.g. `sim_mem_mb`, `reco_mem_mb`, `mva: mem_mb`), passed to HTCondor as `request_memory`. The maximum running
+  time on lxplus is set by the job flavour, `workday` (8 h) by default; it can be changed for all the jobs or for
+  some rules, e.g. `--default-resources "classad_JobFlavour='tomorrow'"` or
+  `--set-resources "simulate:classad_JobFlavour='tomorrow'"`. Other submit commands can be added in the same way
+  (see the documentation of the plugin).
+- The stdout and stderr of HTCondor are in `.snakemake/htcondor/<rule>/` of the working directory; the logs of the
+  commands are, as in local runs, in the `logs` directories of the outputs.
+- The MVA training runs on CPU by default (`mva: device: cpu`); for a GPU, add `--set-resources mva_train:request_gpus=1`
+  and `--config 'mva={device: gpu}'`.
+
+## Outputs
+
+For each sample `<sample>` and point `<point>` (e.g. `gamma_E10000_th90`: particle, energy in MeV, theta in degrees):
+
+| file | content |
+|---|---|
+| `<outdir>/<sample>/sim/<point>.root` | simulated events of the point (merged) |
+| `<outdir>/<sample>/reco/<point>.root` | reconstructed events of the point (merged) |
+| `<outdir>/<sample>/reco_scripts/` | reconstruction scripts of FCC-config used for the sample, with the constants of the sample |
+| `<outdir>/<sample>/logs/{gen,sim,reco}/<point>/chunk<n>.log` | logs of the jobs |
+| `<outdir>/<sample>/benchmarks/{sim,reco}/<point>/chunk<n>.tsv` | running time and memory usage of the jobs |
+
+The outputs of the single jobs (`<point>/chunk<n>.root`) are deleted once merged, unless `keep_chunks` is `true` or
+lists the step, e.g. `keep_chunks: [reco]` to keep only the reconstruction files of the single jobs (the merged
+simulation is all the reconstruction needs). With `merge_sim: false` in a sample, its simulation is not merged: each reconstruction job reads the simulation file of
+one job, deleted once reconstructed unless `keep_chunks` includes `sim` (useful for large samples).
+With `sim_outdir: <dir>` the simulation files are written in `<dir>/<sample>/sim`, e.g. on a larger disk, and
+`<outdir>/<sample>/sim` is a symbolic link to it. For example, `keep_chunks: [sim, reco]`, `merge_sim: false` and
+`sim_outdir: /data/...` keep the simulation of each job on `/data`, to run again the reconstruction with other options
+(another sample with `sim_from`) without merging or copying the simulation.
+With `merge_reco: false` in a sample, its reconstruction is not merged at all:
+its final outputs are the reconstruction files of the single jobs (e.g. for the hepattn preprocessing, which reads
+one file per job).
+The merged files are checked to have the expected number of events.
+
+## Calibration
+
+The calibration steps are requested in the section `calibration` of the configuration:
+
+- `targets`: the steps to run even if no sample needs them (`gdml`, `xml`, `x0`, `neighbours`, `noise`, `sampling`,
+  `upstream`, `sampling_vs_energy`, `sampling_vs_theta`);
+- `use`: the results to use in the following steps, instead of the constants written in the scripts of ALLEGRO and
+  FCC-config: `sampling` (sampling fractions: used by the upstream corrections, by the noise of the ECAL barrel and by
+  the reconstruction) and `upstream` (upstream and downstream corrections: used by the reconstruction). It is empty by
+  default, as `useUpdatedCalibrations = False` in `runParallel.py`;
+- `sampling`, `upstream`: the samples of the two calibrations, with the parameters of a gun sample (particles,
+  energies, theta range, events, seed, ...);
+- `sampling_vs_energy`, `sampling_vs_theta`: the samples with which the sampling fractions are computed at several
+  energies (at one angle) and at several angles (at one energy), to check that they do not depend on them.
+
+With `reco: maps: true` the reconstruction of the samples takes the neighbour and noise maps from the workflow, which
+produces them if they are missing; otherwise they have to be in the data folder already.
+
+A step runs only when a target or another step needs it, and its outputs are in `<outdir>`:
+
+| file | content |
+|---|---|
+| `geometry/<detector>.gdml` | GDML file of the detector |
+| `geometry/xml/<ecal barrel>_{calibration,upstream}.xml` | compact files of the ECAL barrel for the two calibrations |
+| `geometry/plots/{x0,lambda,depth}_vs_{costheta,theta}[_pos]_{tracker,ecal,all}.{pdf,png}` | material scans (`geometry/root`: their ROOT files) |
+| `data/neighbours_map_*.root` | neighbour maps |
+| `data/cellNoise_map_*.root`, `data/noise_capa_ecal{barrel,endcap}/`, `data/*capacitances*.root` | noise maps, electronics noise and capacitances of the cells |
+| `sampling/SF.json` | sampling fractions of the reference point (`calibration: sampling: reference`, by default the last one) |
+| `sampling/fractions/<point>/` | sampling fractions (`SF.json`) and plots of each point |
+| `sampling/histograms/<point>.root` | histograms of the energy deposited in the layers |
+| `upstream/corr_params_1d.json` | parameters of the upstream and downstream corrections |
+| `upstream/fit_results.json`, `upstream/fits/<point>.json` | fits of each energy point |
+| `upstream/plots/` | plots of the fits |
+| `upstream/energy/<point>.root` | energy in the layers, in the cryostat and behind the calorimeter |
+| `sampling_vs_{energy,theta}/plots/` | sampling fractions vs energy or theta, fitted with a straight line, for each layer |
+| `sampling_vs_{energy,theta}/histograms/<point>.root` | histograms of the energy deposited in the layers |
+
+`data` is the data folder (`reco: data_folder`), with the symbolic links expected by the reconstruction. The logs and
+the benchmarks of the jobs are in the `logs` and `benchmarks` directories of `geometry`, `data`, `sampling`,
+`upstream` and `sampling_vs_{energy,theta}`.
+
+Nothing is modified in k4geo, FCC-config or ALLEGRO: the calibration xml files are written in `geometry/xml`
+(`write_calibration_xml.py --outdir ... --no-update`), and the constants are set in copies of the scripts
+(`<sample>/reco_scripts`, `data/noise_capa_ecalbarrel`).
+
+## MVA calibration
+
+The energy of the clusters is calibrated with a BDT (LightGBM), whose inputs are the energy of the cluster and the
+fractions of energy in the layers, and whose target is the ratio of the energy of the particle to that of the
+cluster. It is trained and evaluated with the scripts of `ALLEGRO/mva_cluster_calibrations` (see the README there),
+on two reconstructed samples of the configuration, given in the section `mva`:
+
+- `targets`: the steps to run, `train` and/or `evaluate`;
+- `training_sample`: sample with a continuous energy spectrum, e.g. photons with `energy_range: [100, 105000]` and
+  `theta_range: [40, 140]` (`training` in `config/chain.yaml`);
+- `evaluation_sample`: sample at fixed energies (`energies: [...]`), with one particle type and one angle (`clusters`
+  in `config/chain.yaml`);
+- `clusters`: the cluster collections to calibrate, one model each (default `[EMBCaloClusters]`);
+- `device` (`cpu` or `gpu`), `threads`, `mem_mb`: resources of the training;
+- `extra_features`: use also theta and the position in the cell as inputs (`CalibrateCaloClusters` accepts both
+  kinds of models, the extra features need k4RecCalorimeter v0.1.0pre19 or later);
+- `suffix`, `label`: added to the names of the output files.
+
+LightGBM and ONNX are not in the Key4hep stack: the scripts run with the Python of the virtual environment of
+`mva_cluster_calibrations`, created once with `cd ALLEGRO/mva_cluster_calibrations && source setup.sh` (or of
+`mva: python`).
+
+| file | content |
+|---|---|
+| `mva/models/lgbm_calibration-<clusters>-energy-0-1000<suffix>.{onnx,txt}` | models (ONNX: for the reconstruction) |
+| `mva/models/lgbm_calibration-<clusters>-energy-0-1000<suffix>.json` | how the model was made: inputs, samples (files, particles, energy and theta ranges, events), reconstruction (Key4hep stack, detector, options of the clustering), settings and results of the training, versions, git commit |
+| `mva/plots/training-history-*.pdf`, `mva/plots/lgbm_importances-*.pdf` | history of the training, importance of the inputs |
+| `mva/plots/e_resol_{raw,calib}_energy_<E>_*.pdf` | fits of the energy of the clusters at each energy, before and after the calibration |
+| `mva/plots/{response,resolution}_vs_*.pdf`, `mva/plots/resolution_and_response_vs_energy_cal_*.pdf` | response and resolution vs energy |
+| `mva/data/<label><suffix>_with_fitparams.json` | response and resolution at each energy, fit of the resolution vs energy |
+| `mva/data/features-and-target-<clusters>.pkl` | inputs and target of the training |
+| `mva/logs/{train,evaluate}.log` | logs |
+
+The trained model is not used by the reconstruction of the samples of the workflow: with `--calibrateClusters`
+(`reco_args`) the reconstruction reads `lgbm_calibration-CaloClusters.onnx` (sliding-window clusters) and
+`lgbm_calibration-CaloTopoClusters.onnx` (topo clusters) from the data folder, where the new model has to be copied
+by hand.
+
+## Samples
+
+A sample has a generator and a list of points; each point is split in jobs (chunks):
+
+- `gun`: particle gun of ddsim, one point per particle, energy and theta (`energies`, `thetas`), or with energy and/or
+  theta uniform in a range (`energy_range`, `theta_range`);
+- `pythia8`: events generated with Pythia8 with the command file `config/pythia8/<process>.cmnd`
+  (`Zqq` and `Zee` are provided), one point per process;
+- `displaced_photons`: events generated with `utils/generate_displaced_photons.py` (a different vertex in every event);
+- `multiparticle_gun`: several particles per event (`utils/generate_multiparticle_gun.py`, the gun of the MLPF studies
+  with the same configuration keys), one point per entry of `guns`;
+- `hepmc_file`: events read from existing HepMC files.
+
+The seed of the n-th job of a sample (n = 1, 2, ...) is `seed + n`. By default `seed` is different for each sample;
+with `seed: 0` the jobs have the same seeds as `runParallel.py` with `initialSeed = 0`, and produce the same events.
+
+The reconstruction (`reco: true`) uses the official ALLEGRO reconstruction of FCC-config (`run_digi_reco.py`), copied
+for each sample so that its constants can be changed (`reco_constants`) without modifying FCC-config. The constants
+of the calibration steps listed in `calibration: use` are set in the same way, and `reco_constants` overrides them.
+A sample can reconstruct the simulation of another sample (`sim_from`), e.g. to reconstruct the same events with other
+options.
+
+## Correspondence with run_all_chain.sh and runParallel.py
+
+| run_all_chain.sh | configuration |
+|---|---|
+| `doGDML` | `calibration: targets: [gdml]` |
+| `doCalibrationFiles` | `xml` (always made for `sampling` and `upstream`; no update of k4geo and of the scripts) |
+| `doX0plots` | `x0` |
+| `doNeighbourMaps` | `neighbours`, or `reco: maps: true` |
+| `doNoiseMaps` | `noise`, or `reco: maps: true` |
+| `doSamplingFractions` (`runParallel.py --sampling`) | `sampling` |
+| `doUpDownStreamCorrections` (`runParallel.py --upstream`) | `upstream` |
+| `useUpdatedCalibrations = True` in `runParallel.py` | `calibration: use: [sampling, upstream]` |
+| `doStudySFvsETheta` | `sampling_vs_energy`, `sampling_vs_theta` |
+| `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training` and `clusters` of `config/chain.yaml` |
+| `doMVATraining` (LightGBM, `mva_cluster_calibrations`) | `mva: targets: [train]` |
+| `test_calibration.py` in `mva_cluster_calibrations` | `mva: targets: [evaluate]` |
+
+| runParallel.py | sample parameters |
+|---|---|
+| `--sim --energies E1 E2 --thetas T1 T2 --particles P` | `energies: [E1, E2]`, `thetas: [T1, T2]`, `particles: [P]` |
+| `--sim --thetaMinMax TMIN TMAX` | `theta_range: [TMIN, TMAX]` |
+| `--reco --simInput DIR` | `reco: true` (and `sim_from: <sample>` to reuse the simulation of another sample) |
+| `--clusters` | `reco: true` |
+| `--simprod` | `energy_range: [100, 105000]`, `drop_hits: [...]` (see `config/chain.yaml`) |
+| `--simprod --energyBins B1 B2 ...` | `energy_bins: [B1, B2, ...]` |
+| `--simprod --hepmcGun=OPTIONS` | `generator: displaced_photons`, `generator_args: "OPTIONS"` |
+| `--recprod` | `reco: true` |
+| `-j N` | `threads: N` |
+| `--nEvt N` | `events: N` |
+| `--addNoise`, `--calibrateClusters`, ... | `reco_args: "--addNoise ..."` |
+| `--SF`, `--corrections` (with `useUpdatedCalibrations`) | `calibration: use: [sampling, upstream]`, or `reco_constants: {ecalBarrelSamplingFraction: [...], ...}` |
+
+## Notes
+
+- Snakemake reruns a job when its output is missing or older than its inputs, or when its command or parameters
+  change. The outputs of the single jobs are temporary, so changing e.g. the seed of a sample does not reprocess the
+  points already merged: remove the merged files, or use `--forcerun <rule>` / `--forceall`.
+- `hadd` of the ROOT 6.40 nightlies crashes at exit (double free in a global destructor) after writing the complete
+  output: the merge rule only reports its exit code in the log, and checks the number of events of the output instead.
+  This also happens with `runParallel.py`, which ignores the exit code of `hadd`.
+- `config/test.yaml` is a small test with all the generators. Its samples with `seed: 0` were checked to produce
+  exactly the same events as `runParallel.py` (`--sim`, `--reco`, `--simprod`, `--recprod`, `--simprod --hepmcGun`),
+  for all the collections of the simulation and of the reconstruction.
+- The geometry is read from `$K4GEO` inside the jobs, so Snakemake does not see its changes: after a change of the
+  geometry, run again the steps that depend on it with `--forcerun <rule>` (e.g. `gdml`, `calibration_xml`,
+  `neighbour_map`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
+- The number of layers of the ECAL barrel is written in several scripts of ALLEGRO and FCC-config. When it changes,
+  run `sampling_fractions/write_calibration_xml.py` by hand (without `--no-update`), as before. `geometry/material_scan.py`
+  and the legacy scripts also assume `ALLEGRO_o1_v03`.
+- The calibration chain was compared with `runParallel.py` and `run_all_chain.sh`: the neighbour maps, the
+  capacitances and the noise maps are identical, and with `seed: 0` the sampling fractions are identical to those of
+  `runParallel.py --sampling` run with the same software.
+
+## Next steps
+
+- test of the HTCondor profile on lxplus (only checked with dry runs so far).

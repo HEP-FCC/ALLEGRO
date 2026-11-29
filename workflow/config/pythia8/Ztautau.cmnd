@@ -1,0 +1,8 @@
+! e+e- -> Z -> tau+ tau- at the Z pole
+Beams:idA = 11
+Beams:idB = -11
+Beams:eCM = 91.188
+PDF:lepton = off
+WeakSingleBoson:ffbar2gmZ = on
+23:onMode = off
+23:onIfAny = 15

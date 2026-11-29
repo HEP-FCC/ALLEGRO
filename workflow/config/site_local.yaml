@@ -1,0 +1,27 @@
+# Example of settings for a local machine with many cores, a GPU and no batch system, to be given after the
+# configuration of the samples, whose values it overrides (Snakemake merges the configuration files in order):
+#   ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml ../ALLEGRO/workflow/config/site_local.yaml
+# Copy it and adapt it to the machine (e.g. as run/site.yaml); the values of single samples in the configuration
+# of the samples (e.g. threads: of a sample) are not overridden.
+
+# outputs on a large and fast local disk, e.g. /scratch/<user>/allegro
+outdir: results
+# simulation files of the jobs kept on another disk (e.g. a large but slower one), with keep_chunks: [sim, reco]
+sim_outdir: null
+
+# threads of each simulation job: the jobs of a sample are spread over all the cores of the machine anyway, more
+# threads per job give fewer, larger output files
+sample_defaults:
+  threads: 8
+
+# calibration samples (sampling fractions, upstream corrections)
+calibration:
+  sampling:
+    threads: 8
+  upstream:
+    threads: 8
+
+# MVA calibration on the GPU of the machine
+mva:
+  device: gpu
+  threads: 16

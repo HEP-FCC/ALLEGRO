@@ -1,0 +1,46 @@
+# Small test of the workflow, with all the generators (a few minutes on a multi-core machine).
+# The first samples have seed 0, so that they produce the same events as runParallel.py with initialSeed = 0:
+#   runParallel.py --outDir clusters --nEvt 20 --particles gamma --energies 10000 20000 --sim / --reco
+#   runParallel.py --outDir production --nEvt 4 --particles gamma pi0 --simprod / --recprod
+#   runParallel.py --outDir displaced --nEvt 4 --particles gamma --simprod --hepmcGun
+# The neighbour and noise maps of the reconstruction are made in <outdir>/data if they are missing (reco: maps);
+# for a small test of the calibration chain, add e.g.
+#   --config 'calibration={targets: [sampling, upstream], sampling: {events: 200}, upstream: {events: 400}}'
+# usage: ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/test.yaml --config outdir=test_workflow
+outdir: test_workflow
+reco:
+  data_folder: data
+  maps: true
+_drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
+                        MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+samples:
+  clusters:           # runParallel.py --sim/--reco (as --clusters)
+    particles: [gamma]
+    energies: [10000, 20000]
+    events: 20
+    seed: 0
+    reco: true
+    reco_events_per_job: 500
+  production:         # runParallel.py --simprod/--recprod
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    events: 4
+    events_per_job: 1
+    drop_hits: *drop_hits
+    seed: 0
+    reco: true
+  displaced:          # runParallel.py --simprod --hepmcGun
+    generator: displaced_photons
+    particles: [gamma]
+    energy_bins: [100, 105000]
+    events: 4
+    events_per_job: 1
+    drop_hits: *drop_hits
+    seed: 0
+  zqq:
+    generator: pythia8
+    processes: [Zqq]
+    events: 10
+    events_per_job: 5
+    threads: 2
+    reco: true

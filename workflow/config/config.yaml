@@ -1,0 +1,121 @@
+# Default configuration of the ALLEGRO workflow. The samples are defined in other configuration files
+# passed with --configfile (see config/chain.yaml and README.md); their values override these ones.
+
+# directory with env.sh, sourced by every job to set up the software (FCCBASEDIR).
+# null = the parent directory of the ALLEGRO repository
+basedir: null
+# extra arguments for env.sh (e.g. "--lcg -r Mon")
+env_args: ""
+
+# output directory, relative to the directory where snakemake is run
+outdir: results
+# directory for the simulation files, e.g. on another disk (null: in outdir); <outdir>/<sample>/sim is then a
+# symbolic link to <sim_outdir>/<sample>/sim. To keep the simulation of the single jobs, e.g. with merge_sim: false
+# to run again the reconstruction with other options, add sim to keep_chunks
+sim_outdir: null
+
+# keep the outputs of the single jobs after merging them: true, false, or a list of the steps (gen, sim, reco, and
+# calib for the histograms and energies of the jobs of the calibration samples) whose outputs are kept, e.g. [reco]
+keep_chunks: false
+
+# compact file of the full detector, relative to $K4GEO
+detector: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
+
+reco:
+  # detector version of the FCC-config reconstruction (FCC-config/FCCee/FullSim/ALLEGRO/ALLEGRO_<version>)
+  detector_version: o1_v03
+  # folder with the neighbour and noise maps (--dataFolder of the reconstruction), relative to outdir
+  # (null: data if the maps are made by the workflow, otherwise it must be set to reconstruct)
+  data_folder: null
+  # true: the neighbour and noise maps of the data folder are made by the workflow before the reconstruction
+  # false: the data folder is used as it is (e.g. a link to the folder of another production)
+  maps: false
+  # arguments of run_digi_reco.py for all samples (as runParallel.py: save the cells, no pi0 reconstruction)
+  args: "--saveCells --reconstructPi0s false"
+  # constants of run_digi_reco_common.py to change for all samples, e.g.
+  #   ecalBarrelSamplingFraction: [0.36, 0.09, ...]
+  constants: {}
+
+# Calibration chain (the steps of run_all_chain.sh before the simulation of the samples)
+calibration:
+  # steps to run, besides those needed by the samples (e.g. the maps with reco: maps: true):
+  #   gdml        GDML file of the detector                       <outdir>/geometry/<detector>.gdml
+  #   xml         compact files of the ECAL barrel for calibration <outdir>/geometry/xml
+  #   x0          material scans and their plots                  <outdir>/geometry/{root,plots}
+  #   neighbours  neighbour maps                                  <outdir>/<data folder>
+  #   noise       capacitances, electronics noise and noise maps  <outdir>/<data folder>
+  #   sampling    sampling fractions of the ECAL barrel           <outdir>/sampling
+  #   upstream    upstream and downstream corrections             <outdir>/upstream
+  #   sampling_vs_energy, sampling_vs_theta
+  #               sampling fractions vs energy and vs theta       <outdir>/sampling_vs_{energy,theta}/plots
+  targets: []
+  # results used by the following steps instead of the constants written in the scripts (as useUpdatedCalibrations
+  # of runParallel.py; the steps are run if needed, also if they are not in targets):
+  #   sampling    sampling fractions: in the upstream step, in the noise of the ECAL barrel and in the reconstruction
+  #   upstream    upstream and downstream corrections: in the reconstruction
+  use: []
+  # compact file of the ECAL barrel (without .xml), in the directory of the compact file of the detector
+  ecal_barrel_xml: ECalBarrel_thetamodulemerged
+  # Electrons simulated in the ECAL barrel alone for the two calibrations: same parameters as the gun samples
+  # (particles, energies, thetas or theta_range, events, events_per_job, threads, seed, sim_args, sim_mem_mb).
+  # One point per particle, theta and energy; with more than one point, the sampling fractions used by the
+  # other steps are those of the last one, or of the point given by reference (e.g. reference: e-_E20000_th30-150)
+  sampling:
+    particles: [e-]
+    energies: [20000]
+    theta_range: [30, 150]
+    events: 10000
+  # sampling fractions at several energies at one angle, and at several angles at one energy, to check that they
+  # do not depend on them (one particle type; energies multiple of 1 GeV and integer angles, as in the plots)
+  sampling_vs_energy:
+    particles: [e-]
+    energies: [10000, 20000, 50000, 100000]
+    thetas: [90]
+    events: 2000
+  sampling_vs_theta:
+    particles: [e-]
+    energies: [10000]
+    thetas: [50, 60, 70, 80, 90]
+    events: 2000
+  # one particle type, at least three energies, theta around 90 degrees (the corrections are derived there)
+  upstream:
+    particles: [e-]
+    energies: [1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+    theta_range: [85, 95]
+    events: 5000
+
+# MVA calibration of the energy of the clusters (scripts of ALLEGRO/mva_cluster_calibrations, see rules/mva.smk)
+mva:
+  # steps to run:
+  #   train       BDT of each cluster collection, trained on training_sample   <outdir>/mva/models
+  #   evaluate    response and resolution vs energy on evaluation_sample       <outdir>/mva/{plots,data}
+  targets: []
+  # reconstructed samples (names in samples:) for the training (continuous energy spectrum, e.g. energy_range)
+  # and for the evaluation (fixed energies in MeV, one particle type and one angle, merge_reco: true)
+  training_sample: null
+  evaluation_sample: null
+  # cluster collections to calibrate (EMB...: barrel, EMEC...: endcap)
+  clusters: [EMBCaloClusters]
+  # use also theta and the position in the cell as inputs, besides the cluster energy and the energy fractions of the
+  # layers (CalibrateCaloClusters accepts both kinds of models since k4RecCalorimeter v0.1.0pre19)
+  extra_features: false
+  # device for the training (cpu or gpu), threads and memory of the jobs
+  device: cpu
+  threads: 8
+  mem_mb: 16000
+  # suffix of the names of the models and of the outputs, label of the outputs of the evaluation
+  suffix: ""
+  label: calibration
+  # Python of the virtual environment with LightGBM and ONNX (not in the Key4hep stack); null: venv/bin/python
+  # in mva_cluster_calibrations, created by its setup.sh
+  python: null
+
+# default values of the parameters of the samples
+sample_defaults:
+  generator: gun
+  threads: 1
+  events_per_job: auto
+  reco: false
+  reco_events_per_job: 500
+
+samples: {}
