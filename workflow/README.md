@@ -231,8 +231,10 @@ A sample has a generator and a list of points; each point is split in jobs (chun
 
 - `gun`: particle gun of ddsim, one point per particle, energy and theta (`energies`, `thetas`), or with energy and/or
   theta uniform in a range (`energy_range`, `theta_range`);
-- `pythia8`: events generated with Pythia8 with the command file `config/pythia8/<process>.cmnd`
-  (`Zqq` and `Zee` are provided), one point per process;
+- `pythia8`: events generated with Pythia8 with the official command files of FCC-config
+  (`$FCCCONFIG/Generator/Pythia8/<process>.cmd`, e.g. `processes: [p8_ee_Zqq_ecm91, p8_ee_ZH_ecm240]`; `$FCCCONFIG`
+  is set by `env.sh`: the local FCC-config, or that of the stack), one point per process. Other command files can
+  be given with `cmnd: {<process>: <file>}`;
 - `displaced_photons`: events generated with `utils/generate_displaced_photons.py` (a different vertex in every event);
 - `multiparticle_gun`: several particles per event (`utils/generate_multiparticle_gun.py`, the gun of the MLPF studies
   with the same configuration keys), one point per entry of `guns`;

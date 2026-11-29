@@ -1,6 +1,6 @@
 # generation.smk
 # event generation in HepMC3 format, for the samples that do not use the particle gun of ddsim:
-# - pythia8: Pythia8 with a command file (config/pythia8/<process>.cmnd)
+# - pythia8: Pythia8 with a command file of FCC-config ($FCCCONFIG/Generator/Pythia8/<process>.cmd), or another one
 # - displaced_photons: ALLEGRO/utils/generate_displaced_photons.py (a different vertex in every event)
 #
 # Produces <outdir>/<sample>/gen/<point>/chunk<n>.hepmc3, read by the simulation job with the same
@@ -27,17 +27,24 @@ rule build_pythia8_generator:
         "g++ -O2 -std=c++17 {input} -o {output} $(pythia8-config --cxxflags --libs) $(HepMC3-config --cflags --libs) &> {log}"
 
 
-def pythia8_cmnd(name, process):
-    s = sample_cfg(name)
-    return os.path.abspath(s.get("cmnd", {}).get(process, WORKFLOW_DIR / "config" / "pythia8" / f"{process}.cmnd"))
+def pythia8_custom_cmnd(name, process):
+    """Command file given for a process in cmnd: of the sample (absolute path), or None for the official one of
+    FCC-config"""
+    cmnd = (sample_cfg(name).get("cmnd") or {}).get(process)
+    return os.path.abspath(cmnd) if cmnd else None
 
 
 def gen_inputs(wc):
     """Inputs of a generation job: they depend on the generator of the sample (see unpack below)"""
     gen = sample_cfg(wc.sample).get("generator", "gun")
     if gen == "pythia8":
-        return dict(exe=f"{OUTDIR}/.bin/pythia8_hepmc",
-                    cmnd=pythia8_cmnd(wc.sample, sim_table(wc.sample)[wc.point]["point"]["process"]))
+        inputs = dict(exe=f"{OUTDIR}/.bin/pythia8_hepmc")
+        # a command file given in the configuration is an input: the events are generated again if it changes.
+        # The command files of FCC-config are found only in the job ($FCCCONFIG is set by env.sh), like the geometry
+        cmnd = pythia8_custom_cmnd(wc.sample, sim_table(wc.sample)[wc.point]["point"]["process"])
+        if cmnd:
+            inputs["cmnd"] = cmnd
+        return inputs
     if gen == "displaced_photons":
         return dict(exe=ALLEGRO_DIR / "utils" / "generate_displaced_photons.py")
     if gen == "multiparticle_gun":
@@ -55,8 +62,11 @@ def gen_command(wc, input, output):
     s = sample_cfg(wc.sample)
     c = sim_chunk(wc)
     if s["generator"] == "pythia8":
+        process = sim_table(wc.sample)[wc.point]["point"]["process"]
+        cmnd = input.cmnd if hasattr(input, "cmnd") else f"$FCCCONFIG/Generator/Pythia8/{process}.cmd"
         # the XML data must match the library: PYTHIA8DATA of the stack may point to another version
-        return f"export PYTHIA8DATA=$(pythia8-config --xmldoc); {input.exe} {input.cmnd} {c['nevt']} {c['seed']} {output}"
+        return (f"CMND={cmnd}; [ -f \"$CMND\" ] || {{ echo \"ERROR: Pythia8 command file $CMND not found\" >&2; exit 1; }}; "
+                f"export PYTHIA8DATA=$(pythia8-config --xmldoc); {input.exe} $CMND {c['nevt']} {c['seed']} {output}")
     p = sim_table(wc.sample)[wc.point]["point"]
     if s["generator"] == "multiparticle_gun":
         # values of the configuration as --set key=value (lists as comma-separated values)

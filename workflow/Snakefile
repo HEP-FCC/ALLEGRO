@@ -19,7 +19,7 @@
 # The names in braces in input/output ({sample}, {point}, {chunk}) are *wildcards*: a rule is a
 # template that can produce many files. Snakemake works backwards from the files you ask for (the
 # *targets*): for each requested file it looks for the rule whose output pattern matches it, deduces
-# the values of the wildcards from the file name (e.g. sample=zqq, point=Zqq, chunk=3), fills them
+# the values of the wildcards from the file name (e.g. sample=zqq, point=p8_ee_Zqq_ecm91, chunk=3), fills them
 # into the input patterns, and then looks for the rules producing those inputs, and so on. This builds
 # a graph of jobs (DAG = directed acyclic graph). A job is run only if its output is missing or older
 # than its inputs (or if its command/parameters changed), and jobs that do not depend on each other

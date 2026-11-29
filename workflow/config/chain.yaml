@@ -14,7 +14,8 @@
 #   energy_bins         gun and displaced_photons: edges (MeV) of energy intervals; the jobs cycle over the intervals
 #   thetas              gun: list of polar angles (degrees, default 90), one point per angle
 #   theta_range         gun: [min, max] (degrees), theta uniform in the range
-#   processes           pythia8: list of processes, using config/pythia8/<process>.cmnd
+#   processes           pythia8: list of processes, i.e. names of the command files of FCC-config without .cmd
+#                       ($FCCCONFIG/Generator/Pythia8/<process>.cmd), e.g. p8_ee_Zqq_ecm91
 #   cmnd                pythia8: {process: command file} to use other command files
 #   files               hepmc_file: {point name: HepMC file}
 #   generator_args      displaced_photons: extra options of utils/generate_displaced_photons.py
@@ -95,7 +96,7 @@ samples:
   # Z->qq events generated with Pythia8
   zqq:
     generator: pythia8
-    processes: [Zqq]
+    processes: [p8_ee_Zqq_ecm91]
     events: 10000
     events_per_job: 1000
     threads: 8

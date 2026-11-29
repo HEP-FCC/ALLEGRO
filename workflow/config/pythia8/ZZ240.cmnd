@@ -1,7 +1,0 @@
-! e+e- -> Z Z at sqrt(s) = 240 GeV (no gamma*), inclusive Z decays
-Beams:idA = 11
-Beams:idB = -11
-Beams:eCM = 240.0
-PDF:lepton = off
-WeakDoubleBoson:ffbar2gmZgmZ = on
-WeakZ0:gmZmode = 2

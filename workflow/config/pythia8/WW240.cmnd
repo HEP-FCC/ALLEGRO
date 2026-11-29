@@ -1,6 +1,0 @@
-! e+e- -> W+ W- at sqrt(s) = 240 GeV, inclusive W decays
-Beams:idA = 11
-Beams:idB = -11
-Beams:eCM = 240.0
-PDF:lepton = off
-WeakDoubleBoson:ffbar2WW = on

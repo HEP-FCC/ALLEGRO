@@ -39,7 +39,7 @@ samples:
     seed: 0
   zqq:
     generator: pythia8
-    processes: [Zqq]
+    processes: [p8_ee_Zqq_ecm91]
     events: 10
     events_per_job: 5
     threads: 2

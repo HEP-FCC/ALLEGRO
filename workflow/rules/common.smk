@@ -7,7 +7,7 @@
 # Vocabulary used in the whole workflow:
 # - sample: an entry of "samples" in the configuration, e.g. "zqq" or "clusters"
 # - point:  one set of generator parameters of a sample, e.g. "gamma_E10000_th90" (photons of 10 GeV at
-#           90 degrees) or "Zqq" (a Pythia8 process); a sample with several energies has several points
+#           90 degrees) or "p8_ee_Zqq_ecm91" (a Pythia8 process); a sample with several energies has several points
 # - chunk:  one job of a point; the events of a point are split in chunks of events_per_job events
 #
 # Output files: <outdir>/<sample>/{gen,sim,reco}/<point>/chunk<n>.{hepmc3,root} for the single jobs,
@@ -88,8 +88,8 @@ shell.prefix(
 
 # Regular expressions that the values of the wildcards must match. By default a wildcard matches any
 # string (".+"), also containing "/", which can make two rules match the same file (ambiguity). E.g.
-# without these constraints "zqq/sim/Zqq/chunk0.root" could also be read by the merge rule as a merged
-# file with point="Zqq/chunk0".
+# without these constraints "zqq/sim/p8_ee_Zqq_ecm91/chunk0.root" could also be read by the merge rule as a merged
+# file with point="p8_ee_Zqq_ecm91/chunk0".
 wildcard_constraints:
     sample=r"[^/]+",
     point=r"[^/]+",

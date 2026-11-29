@@ -1,8 +1,0 @@
-! e+e- -> Z H at sqrt(s) = 240 GeV, H -> gamma gamma, inclusive Z decays
-Beams:idA = 11
-Beams:idB = -11
-Beams:eCM = 240.0
-PDF:lepton = off
-HiggsSM:ffbar2HZ = on
-25:onMode = off
-25:onIfAny = 22
