@@ -30,6 +30,13 @@ reco:
   # true: the neighbour and noise maps of the data folder are made by the workflow before the reconstruction
   # false: the data folder is used as it is (e.g. a link to the folder of another production)
   maps: false
+  # with maps: true, the files of the data folder that the workflow does not make (models of the MVA calibration, of
+  # the photon ID, of TRAPPIST and of GGTF, crosstalk map) are downloaded when an option of the reconstruction needs
+  # them (--calibrateClusters, --runPhotonID, --runTRAPPIST, --runTrkFinder, --addCrosstalk), from data_files_url
+  # (null: https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_<detector_version>); other files of
+  # data_files_url to download: data_files: [<name>, ...]. Files already in the data folder are not downloaded.
+  data_files_url: null
+  data_files: []
   # arguments of run_digi_reco.py for all samples (as runParallel.py: save the cells, no pi0 reconstruction)
   args: "--saveCells --reconstructPi0s false"
   # constants of run_digi_reco_common.py to change for all samples, e.g.

@@ -150,6 +150,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
 | `noise_map` | `maps.smk` | noise of each cell of a set of calorimeters | |
 | `data_link` | `maps.smk` | links with the names of the maps expected by the reconstruction | yes |
+| `reco_data_file` | `reconstruction.smk` | download of a model (or another file) needed by the reconstruction in the data folder | yes |
 | `sampling_histograms` | `calibration.smk` | energy in the active and passive materials of each layer, for one simulation job | |
 | `upstream_energy` | `calibration.smk` | energy in the layers and upstream/downstream of the calorimeter, for one simulation job | |
 | `merge_calibration` | `calibration.smk` | merge of the outputs of the two rules above for a point | yes |
@@ -227,7 +228,13 @@ A step runs only when a target or another step needs it, and its outputs are in 
 | `sampling_vs_{energy,theta}/plots/` | sampling fractions vs energy or theta, fitted with a straight line, for each layer |
 | `sampling_vs_{energy,theta}/histograms/<point>.root` | histograms of the energy deposited in the layers |
 
-`data` is the data folder (`reco: data_folder`), with the symbolic links expected by the reconstruction. The logs and
+`data` is the data folder (`reco: data_folder`), with the symbolic links expected by the reconstruction. The files
+of the data folder that the workflow does not make (models of the MVA calibration of the clusters, of the photon ID,
+of TRAPPIST and of GGTF, crosstalk map) are downloaded from the web site of FCCSW
+(`https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03`, `reco: data_files_url`) when an option
+of the reconstruction of a sample needs them (`--calibrateClusters`, `--runPhotonID`, `--runTRAPPIST`,
+`--runTrkFinder`, `--addCrosstalk`); files already there, e.g. a new MVA calibration copied in the data folder, are
+not downloaded again. The logs and
 the benchmarks of the jobs are in the `logs` and `benchmarks` directories of `geometry`, `data`, `sampling`,
 `upstream` and `sampling_vs_{energy,theta}`.
 
