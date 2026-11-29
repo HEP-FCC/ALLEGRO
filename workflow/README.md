@@ -364,6 +364,10 @@ options.
 - `config/test_chain.yaml`, given after `config/chain.yaml`, is a small version of the full chain (calibrations with
   `use: [sampling, upstream]`, maps, X0 plots, samples, MVA training and evaluation, about 200 jobs), to test all
   its steps, e.g. on a new machine or on HTCondor.
+- To compare the samples with those of another machine (e.g. lxplus), run with the same software stack and without
+  local packages: e.g. a directory with only a link to `env.sh`, given with `--config basedir=<directory>`. With
+  more threads per simulation job (`threads`), ddsim writes the events in the order in which they are completed,
+  which can differ between runs.
 - `config/test.yaml` is a small test with all the generators. Its samples with `seed: 0` were checked to produce
   exactly the same events as `runParallel.py` (`--sim`, `--reco`, `--simprod`, `--recprod`, `--simprod --hepmcGun`),
   for all the collections of the simulation and of the reconstruction.
@@ -379,4 +383,6 @@ options.
 
 ## Next steps
 
-- test of the HTCondor profile on lxplus (only checked with dry runs so far).
+- running on HTCondor was tested on lxplus with `config/test.yaml` (the samples are identical to those produced on
+  the local machine with the same software, see above) and with `config/test_chain.yaml` (all the steps of the chain,
+  including the MVA calibration); still to be tried there: large productions, and the MVA training on GPU nodes.
