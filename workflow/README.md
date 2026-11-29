@@ -310,6 +310,9 @@ options.
 - `hadd` of the ROOT 6.40 nightlies crashes at exit (double free in a global destructor) after writing the complete
   output: the merge rule only reports its exit code in the log, and checks the number of events of the output instead.
   This also happens with `runParallel.py`, which ignores the exit code of `hadd`.
+- `config/test_chain.yaml`, given after `config/chain.yaml`, is a small version of the full chain (calibrations with
+  `use: [sampling, upstream]`, maps, X0 plots, samples, MVA training and evaluation, about 200 jobs), to test all
+  its steps, e.g. on a new machine or on HTCondor.
 - `config/test.yaml` is a small test with all the generators. Its samples with `seed: 0` were checked to produce
   exactly the same events as `runParallel.py` (`--sim`, `--reco`, `--simprod`, `--recprod`, `--simprod --hepmcGun`),
   for all the collections of the simulation and of the reconstruction.

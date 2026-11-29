@@ -1,0 +1,32 @@
+# Small version of the full chain of chain.yaml (calibrations, maps, samples, MVA training and evaluation), to test
+# all its steps, e.g. on a new machine or on HTCondor. To be given after chain.yaml, whose values it overrides
+# (Snakemake merges the configuration files in order, also inside samples: and calibration:), e.g. from run/:
+#   ../ALLEGRO/workflow/run.sh [--htcondor] --configfile ../ALLEGRO/workflow/config/chain.yaml \
+#       ../ALLEGRO/workflow/config/test_chain.yaml [../ALLEGRO/workflow/config/site_lxplus.yaml] --config outdir=test_chain
+# The numbers of events are only enough to run all the steps, not for meaningful calibrations.
+outdir: test_chain
+calibration:
+  targets: [gdml, xml, x0, neighbours, noise, sampling, upstream, sampling_vs_energy, sampling_vs_theta]
+  # pass the sampling fractions and the corrections to the following steps, to test also this part of the chain
+  use: [sampling, upstream]
+  sampling:
+    events: 400
+  upstream:
+    energies: [1000, 10000, 50000]
+    events: 400
+  sampling_vs_energy:
+    events: 200
+  sampling_vs_theta:
+    events: 200
+samples:
+  training:
+    events: 4000
+  clusters:
+    energies: [1000, 10000, 50000]
+    events: 200
+  production:
+    events: 20
+  zqq:
+    events: 20
+    events_per_job: 10
+    threads: 2
