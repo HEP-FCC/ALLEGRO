@@ -30,13 +30,15 @@
 #
 # In this workflow the chain for one sample is (each step is a rule, in rules/*.smk):
 #
-#   generate (Pythia8 / displaced photons, only if the sample does not use the ddsim particle gun)
+#   generate / generate_whizard (Pythia8, Whizard, displaced photons, multi-particle gun: only if the sample does
+#     not use the ddsim particle gun; the Pythia8 and Whizard cards are made by generator_card)
 #     -> simulate (ddsim, one job per chunk of events)
 #     -> merge (hadd of the chunks of a point: <outdir>/<sample>/sim/<point>.root)
 #     -> reconstruct (k4run run_digi_reco.py on blocks of events of the merged simulation)
 #     -> merge (<outdir>/<sample>/reco/<point>.root)
 #
-# plus some helper rules (reco_scripts, sim_steering, build_pythia8_generator, build_max_tree_size).
+# plus some helper rules (reco_scripts, sim_steering, build_pythia8_generator, build_max_tree_size). All the rules
+# are listed in the section Rules of README.md.
 #
 # The calibration chain comes before it (each line is a file of rules, with its steps):
 #

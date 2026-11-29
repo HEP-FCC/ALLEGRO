@@ -119,6 +119,47 @@ With `--htcondor` (also through `run_all_chain.sh`) the jobs are submitted to HT
 - The MVA training runs on CPU by default (`mva: device: cpu`); for a GPU, add `--set-resources mva_train:request_gpus=1`
   and `--config 'mva={device: gpu}'`.
 
+## Rules
+
+Each step is a rule (in `rules/*.smk`, with comments on what it does); Snakemake runs one or more jobs per rule, and
+the dry run and the log list the number of jobs of each rule. Local: the rule runs where Snakemake runs, also with
+HTCondor (`localrules` in the `Snakefile`).
+
+| rule | file | what it does | local |
+|---|---|---|---|
+| `generator_card` | `generation.smk` | download (or copy from `cards:`) the Pythia8 or Whizard card of a process | yes |
+| `build_pythia8_generator` | `generation.smk` | compile the Pythia8 → HepMC3 program (`scripts/pythia8_hepmc.cc`) | yes |
+| `generate` | `generation.smk` | events of one job with Pythia8, displaced photons or the multi-particle gun (HepMC3) | |
+| `generate_whizard` | `generation.smk` | events of one job with Whizard (StdHep) | |
+| `sim_steering` | `simulation.smk` | ddsim steering file with the hits to drop (`drop_hits`) | yes |
+| `simulate` | `simulation.smk` | ddsim simulation of one job (also of the calibration samples, in the ECAL barrel alone) | |
+| `build_max_tree_size` | `merge.smk` | compile the ROOT macro that raises the maximum tree size for `hadd` | yes |
+| `merge` | `merge.smk` | `hadd` of the simulation or reconstruction files of the jobs of a point | |
+| `reco_scripts` | `reconstruction.smk` | copy of the reconstruction scripts of FCC-config for a sample, with its constants | yes |
+| `reconstruct` | `reconstruction.smk` | `run_digi_reco.py` on a block of events of the merged simulation | |
+| `gdml` | `geometry.smk` | GDML file of the detector | |
+| `calibration_xml` | `geometry.smk` | compact files of the ECAL barrel for the calibrations | yes |
+| `material_scan` | `geometry.smk` | material scan of a part of the detector | |
+| `material_plots` | `geometry.smk` | X0 plots from the material scans | yes |
+| `neighbour_map` | `maps.smk` | neighbour map of a set of calorimeters | |
+| `ecal_barrel_capacitances` | `maps.smk` | capacitances of the cells of the ECAL barrel | yes |
+| `ecal_barrel_noise` | `maps.smk` | electronics noise of the cells of the ECAL barrel | yes |
+| `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
+| `noise_map` | `maps.smk` | noise of each cell of a set of calorimeters | |
+| `data_link` | `maps.smk` | links with the names of the maps expected by the reconstruction | yes |
+| `sampling_histograms` | `calibration.smk` | energy in the active and passive materials of each layer, for one simulation job | |
+| `upstream_energy` | `calibration.smk` | energy in the layers and upstream/downstream of the calorimeter, for one simulation job | |
+| `merge_calibration` | `calibration.smk` | merge of the outputs of the two rules above for a point | yes |
+| `sampling_fractions` | `calibration.smk` | sampling fraction of each layer for one point (`SF.json`, plots) | yes |
+| `sampling_fractions_reference` | `calibration.smk` | the sampling fractions used by the other steps (those of the reference point) | yes |
+| `sampling_fractions_study` | `calibration.smk` | sampling fractions vs energy or theta, plots | yes |
+| `upstream_fits` | `calibration.smk` | fits of the upstream and downstream energy for one energy | yes |
+| `upstream_fit_results` | `calibration.smk` | the fits of all the energies in one file | yes |
+| `upstream_corrections` | `calibration.smk` | parameters of the upstream and downstream corrections (`corr_params_1d.json`) | yes |
+| `mva_train` | `mva.smk` | training of the MVA calibration of the clusters (ONNX and JSON) | |
+| `mva_evaluate` | `mva.smk` | evaluation of the MVA calibration (response and resolution, plots) | |
+| `all` | `Snakefile` | the target of the workflow: all the outputs of the configuration (no command) | yes |
+
 ## Outputs
 
 For each sample `<sample>` and point `<point>` (e.g. `gamma_E10000_th90`: particle, energy in MeV, theta in degrees):
