@@ -4,7 +4,8 @@
 # or with --config, e.g. --config 'outdir=paper_LArPb'.
 #
 # Parameters of a sample:
-#   generator           gun (ddsim particle gun, default), pythia8, displaced_photons, multiparticle_gun, hepmc_file
+#   generator           gun (ddsim particle gun, default), pythia8, whizard, displaced_photons, multiparticle_gun,
+#                       hepmc_file
 #   guns                multiparticle_gun: one point per entry, {name: {key: value}} with the keys of the MLPF gun
 #                       (npart_range, eta_range or costheta_range, mom_range [GeV], drmax, pid_list) and optionally
 #                       config (configuration file of the MLPF gun format), see utils/generate_multiparticle_gun.py
@@ -17,6 +18,12 @@
 #   processes           pythia8: list of processes, i.e. names of the command files of FCC-config without .cmd
 #                       ($FCCCONFIG/Generator/Pythia8/<process>.cmd), e.g. p8_ee_Zqq_ecm91
 #   cmnd                pythia8: {process: command file} to use other command files
+#   processes           whizard: list of processes, i.e. names of the Whizard cards of FCC-config without .sin
+#                       (FCCee/Generator/Whizard/<whizard_version>/<process>.sin in the branch winter2023, downloaded
+#                       from GitHub), e.g. wzp6_ee_mumuH_ecm240
+#   whizard_ref         whizard: branch, tag or commit of FCC-config with the cards (default winter2023)
+#   whizard_version     whizard: directory of the cards (default v3.0.3)
+#   cards               whizard: {process: card} to use other cards
 #   files               hepmc_file: {point name: HepMC file}
 #   generator_args      displaced_photons: extra options of utils/generate_displaced_photons.py
 #   events              number of events per point

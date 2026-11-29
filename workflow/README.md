@@ -235,10 +235,23 @@ A sample has a generator and a list of points; each point is split in jobs (chun
   (`$FCCCONFIG/Generator/Pythia8/<process>.cmd`, e.g. `processes: [p8_ee_Zqq_ecm91, p8_ee_ZH_ecm240]`; `$FCCCONFIG`
   is set by `env.sh`: the local FCC-config, or that of the stack), one point per process. Other command files can
   be given with `cmnd: {<process>: <file>}`;
+- `whizard`: events generated with Whizard (hadronised with Pythia6, as in the official FCC-ee samples) with the cards
+  of FCC-config, one point per process, e.g. `processes: [wzp6_ee_mumuH_ecm240, wzp6_ee_eeH_ecm240]`. The cards are in
+  the branch `winter2023` of FCC-config, not in the FCC-config used for the reconstruction: the card of each process
+  is downloaded from GitHub (`FCCee/Generator/Whizard/<whizard_version>/<process>.sin`, default `v3.0.3`) at the
+  branch, tag or commit `whizard_ref` (default `winter2023`; a commit makes the production reproducible), and saved
+  in `<outdir>/<sample>/whizard/`. The download is done by Snakemake on the machine where it runs (also with
+  HTCondor). Other cards can be given with `cards: {<process>: <file>}`. Each job compiles and integrates the process
+  (about one minute for simple processes) before generating its events, so jobs of a few events are inefficient;
+  the cards writing LHEF files (for a separate parton shower) cannot be used;
 - `displaced_photons`: events generated with `utils/generate_displaced_photons.py` (a different vertex in every event);
 - `multiparticle_gun`: several particles per event (`utils/generate_multiparticle_gun.py`, the gun of the MLPF studies
   with the same configuration keys), one point per entry of `guns`;
 - `hepmc_file`: events read from existing HepMC files.
+
+The same physics can be generated with Pythia8 or with Whizard, by choosing the generator and the processes of the
+sample, e.g. ZH at 240 GeV with `generator: pythia8` and `processes: [p8_ee_ZH_ecm240]`, or with `generator: whizard`
+and `processes: [wzp6_ee_eeH_ecm240, wzp6_ee_mumuH_ecm240, ...]` (one card per Z decay).
 
 The seed of the n-th job of a sample (n = 1, 2, ...) is `seed + n`. By default `seed` is different for each sample;
 with `seed: 0` the jobs have the same seeds as `runParallel.py` with `initialSeed = 0`, and produce the same events.

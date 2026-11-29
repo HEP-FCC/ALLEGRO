@@ -1,6 +1,8 @@
 # generation.smk
 # event generation in HepMC3 format, for the samples that do not use the particle gun of ddsim:
 # - pythia8: Pythia8 with a command file of FCC-config ($FCCCONFIG/Generator/Pythia8/<process>.cmd), or another one
+# - whizard: Whizard with a card of FCC-config (downloaded from GitHub, by default from the branch winter2023), or
+#   another one; the events are written in StdHep format (chunk<n>.stdhep instead of chunk<n>.hepmc3)
 # - displaced_photons: ALLEGRO/utils/generate_displaced_photons.py (a different vertex in every event)
 #
 # Produces <outdir>/<sample>/gen/<point>/chunk<n>.hepmc3, read by the simulation job with the same
@@ -95,3 +97,69 @@ rule generate:
         cmd=lambda wc, input, output: gen_command(wc, input, output),
     shell:
         "{params.cmd} &> {log}"
+
+
+# Whizard: the cards of FCC-config are in the branch winter2023 (FCCee/Generator/Whizard/v3.0.3), while the
+# reconstruction uses the FCC-config of the software stack (or the local one): the card of each process is then
+# downloaded from GitHub, at the branch, tag or commit given by whizard_ref (a commit makes the production reproducible
+# even if the branch changes), and saved in the output directory of the sample. Other cards can be given with
+# cards: {<process>: <file>}.
+WHIZARD_CARDS_URL = "https://raw.githubusercontent.com/HEP-FCC/FCC-config/{ref}/FCCee/Generator/Whizard/{version}/{process}.sin"
+
+
+def whizard_custom_card(name, process):
+    """Card given for a process in cards: of the sample (absolute path), or None for the card of FCC-config"""
+    card = (sample_cfg(name).get("cards") or {}).get(process)
+    return os.path.abspath(card) if card else None
+
+
+def whizard_card_url(name, process):
+    s = sample_cfg(name)
+    return WHIZARD_CARDS_URL.format(ref=s.get("whizard_ref", "winter2023"), version=s.get("whizard_version", "v3.0.3"),
+                                    process=process)
+
+
+rule whizard_card:
+    # Card of a process: downloaded, or copied from cards: (then an input, so that the card is copied again, and the
+    # events generated again, if it changes). It runs on the machine where Snakemake runs (localrules in the
+    # Snakefile), which has access to the network also when the jobs run on batch nodes. Since the URL is a param, the
+    # card is downloaded again (and the events generated again) if whizard_ref or whizard_version change.
+    input:
+        lambda wc: [whizard_custom_card(wc.sample, wc.point)] if whizard_custom_card(wc.sample, wc.point) else [],
+    output:
+        f"{OUTDIR}/{{sample}}/whizard/{{point}}.sin",
+    params:
+        url=lambda wc: None if whizard_custom_card(wc.sample, wc.point) else whizard_card_url(wc.sample, wc.point),
+    run:
+        import shutil
+        import urllib.request
+        if input:
+            shutil.copyfile(input[0], output[0])
+        else:
+            try:
+                with urllib.request.urlopen(params.url, timeout=60) as r, open(output[0], "wb") as f:
+                    f.write(r.read())
+            except Exception as e:
+                raise RuntimeError(f"cannot download the Whizard card {params.url} (wrong process name, "
+                                   f"whizard_ref or whizard_version?): {e}")
+
+
+rule generate_whizard:
+    # Whizard compiles the matrix element of the process and integrates it in each job (~1 minute for 2 -> 3
+    # processes) before generating the events. It writes many files: it runs in a temporary directory
+    # (in $TMPDIR, e.g. on the local disk of a batch node), from which only the events are moved to the output.
+    input:
+        card=f"{OUTDIR}/{{sample}}/whizard/{{point}}.sin",
+        script=WORKFLOW_DIR / "scripts" / "whizard_card.py",
+    output:
+        chunk_output("gen", f"{OUTDIR}/{{sample}}/gen/{{point}}/chunk{{chunk}}.stdhep"),
+    log:
+        f"{OUTDIR}/{{sample}}/logs/gen/{{point}}/chunk{{chunk}}.log",
+    params:
+        nevt=lambda wc: sim_chunk(wc)["nevt"],
+        seed=lambda wc: sim_chunk(wc)["seed"],
+    shell:
+        "OUT=$(realpath -m {output}); LOG=$(realpath -m {log}); CARD=$(realpath {input.card}); "
+        "WORK=$(mktemp -d); trap 'rm -rf $WORK' EXIT; cd $WORK && "
+        "python {input.script} $CARD job.sin --events {params.nevt} --seed {params.seed} --sample events &> $LOG && "
+        "whizard job.sin >> $LOG 2>&1 && mv events.stdhep $OUT"

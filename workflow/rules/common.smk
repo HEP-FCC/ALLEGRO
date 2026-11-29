@@ -7,10 +7,11 @@
 # Vocabulary used in the whole workflow:
 # - sample: an entry of "samples" in the configuration, e.g. "zqq" or "clusters"
 # - point:  one set of generator parameters of a sample, e.g. "gamma_E10000_th90" (photons of 10 GeV at
-#           90 degrees) or "p8_ee_Zqq_ecm91" (a Pythia8 process); a sample with several energies has several points
+#           90 degrees) or "p8_ee_Zqq_ecm91" (a Pythia8 or Whizard process); a sample with several energies has
+#           several points
 # - chunk:  one job of a point; the events of a point are split in chunks of events_per_job events
 #
-# Output files: <outdir>/<sample>/{gen,sim,reco}/<point>/chunk<n>.{hepmc3,root} for the single jobs,
+# Output files: <outdir>/<sample>/{gen,sim,reco}/<point>/chunk<n>.{hepmc3,stdhep,root} for the single jobs,
 #               <outdir>/<sample>/{sim,reco}/<point>.root for the merged files
 #
 # The calibration chain (geometry.smk, maps.smk, calibration.smk) writes in <outdir>/geometry, in the data folder
@@ -138,7 +139,7 @@ def sim_table(name):
     nevt = int(s["events"])
     seed = int(s.get("seed", default_seed(name)))
     points = []
-    if gen == "pythia8":
+    if gen in ("pythia8", "whizard"):
         for proc in s["processes"]:
             points.append(dict(name=proc, process=proc))
     elif gen == "hepmc_file":

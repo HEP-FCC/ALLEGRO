@@ -100,6 +100,7 @@ localrules:
     calibration_xml,
     build_max_tree_size,
     build_pythia8_generator,
+    whizard_card,
     merge_calibration,
     sampling_fractions,
     sampling_fractions_reference,

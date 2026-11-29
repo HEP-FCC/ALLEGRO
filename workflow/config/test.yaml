@@ -1,4 +1,5 @@
-# Small test of the workflow, with all the generators (a few minutes on a multi-core machine).
+# Small test of the workflow, with all the generators (a few minutes on a multi-core machine; the Whizard card is
+# downloaded from GitHub).
 # The first samples have seed 0, so that they produce the same events as runParallel.py with initialSeed = 0:
 #   runParallel.py --outDir clusters --nEvt 20 --particles gamma --energies 10000 20000 --sim / --reco
 #   runParallel.py --outDir production --nEvt 4 --particles gamma pi0 --simprod / --recprod
@@ -43,4 +44,10 @@ samples:
     events: 10
     events_per_job: 5
     threads: 2
+    reco: true
+  zh:
+    generator: whizard
+    processes: [wzp6_ee_mumuH_ecm240]
+    events: 4
+    events_per_job: 2
     reco: true
