@@ -116,7 +116,11 @@ localrules:
 # HTCondor (run.sh --htcondor sets ALLEGRO_WORKFLOW_HTCONDOR): the HTCondor plugin requests the memory of a job from
 # its resource htcondor_request_mem_mb (not mem_mb), and the jobs start with an empty environment (getenv = false),
 # so every rule gets htcondor_request_mem_mb equal to its mem_mb, and HOME and USER (the software stack is then
-# set up by env.sh in each job, as in local runs)
+# set up by env.sh in each job, as in local runs).
+# The executable of the jobs is the Python of .venv, a link to the Python of cvmfs: with the default
+# transfer_executable = true HTCondor copies it to the batch node, where it no longer finds its library
+# (libpython, in $ORIGIN/../lib), so the executable is not transferred (it is on a shared file system). The value
+# must be a boolean: the plugin quotes strings, and HTCondor ignores "False".
 if os.environ.get("ALLEGRO_WORKFLOW_HTCONDOR"):
     import copy
     from snakemake.resources import Resource
@@ -129,3 +133,4 @@ if os.environ.get("ALLEGRO_WORKFLOW_HTCONDOR"):
             _rule.resources["htcondor_request_mem_mb"] = _mem
         if "environment" not in _rule.resources:
             _rule.resources["environment"] = Resource("environment", f"HOME={os.environ['HOME']} USER={os.environ['USER']}")
+        _rule.resources["htcondor_submit_transfer_executable"] = Resource("htcondor_submit_transfer_executable", False)
