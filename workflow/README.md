@@ -150,7 +150,8 @@ HTCondor (`localrules` in the `Snakefile`).
 | `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
 | `noise_map` | `maps.smk` | noise of each cell of a set of calorimeters | |
 | `data_link` | `maps.smk` | links with the names of the maps expected by the reconstruction | yes |
-| `reco_data_file` | `reconstruction.smk` | download of a model (or another file) needed by the reconstruction in the data folder | yes |
+| `reco_data_file` | `data_files.smk` | download of a model (or another file) needed by the reconstruction in the data folder | yes |
+| `workflow_data_file` | `data_files.smk` | link in the data folder to a model trained by the workflow (`reco: data_from_workflow`) | yes |
 | `sampling_histograms` | `calibration.smk` | energy in the active and passive materials of each layer, for one simulation job | |
 | `upstream_energy` | `calibration.smk` | energy in the layers and upstream/downstream of the calorimeter, for one simulation job | |
 | `merge_calibration` | `calibration.smk` | merge of the outputs of the two rules above for a point | yes |
@@ -162,6 +163,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `upstream_corrections` | `calibration.smk` | parameters of the upstream and downstream corrections (`corr_params_1d.json`) | yes |
 | `mva_train` | `mva.smk` | training of the MVA calibration of the clusters (ONNX and JSON) | |
 | `mva_evaluate` | `mva.smk` | evaluation of the MVA calibration (response and resolution, plots) | |
+| `photonid_train` | `photonid.smk` | training of the photon ID BDT of a cluster collection (ONNX and settings JSON) | |
 | `all` | `Snakefile` | the target of the workflow: all the outputs of the configuration (no command) | yes |
 
 ## Outputs
@@ -234,7 +236,9 @@ of TRAPPIST and of GGTF, crosstalk map) are downloaded from the web site of FCCS
 (`https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03`, `reco: data_files_url`) when an option
 of the reconstruction of a sample needs them (`--calibrateClusters`, `--runPhotonID`, `--runTRAPPIST`,
 `--runTrkFinder`, `--addCrosstalk`); files already there, e.g. a new MVA calibration copied in the data folder, are
-not downloaded again. The logs and
+not downloaded again. With `reco: data_from_workflow: [mva, photonid]` the models of the MVA calibration and of the
+photon ID are instead those trained by the workflow (see below): the data folder has links to them, and the
+reconstruction of the samples using them waits for the training, and is run again when the models change. The logs and
 the benchmarks of the jobs are in the `logs` and `benchmarks` directories of `geometry`, `data`, `sampling`,
 `upstream` and `sampling_vs_{energy,theta}`.
 
@@ -275,10 +279,41 @@ LightGBM and ONNX are not in the Key4hep stack: the scripts run with the Python 
 | `mva/data/features-and-target-<clusters>.pkl` | inputs and target of the training |
 | `mva/logs/{train,evaluate}.log` | logs |
 
-The trained model is not used by the reconstruction of the samples of the workflow: with `--calibrateClusters`
-(`reco_args`) the reconstruction reads `lgbm_calibration-CaloClusters.onnx` (sliding-window clusters) and
-`lgbm_calibration-CaloTopoClusters.onnx` (topo clusters) from the data folder, where the new model has to be copied
-by hand.
+With `--calibrateClusters` (`reco_args`) the reconstruction reads `lgbm_calibration-CaloClusters.onnx`
+(sliding-window clusters) and `lgbm_calibration-CaloTopoClusters.onnx` (topo clusters) from the data folder. These are
+the models of FCCSW, downloaded by the workflow, unless `reco: data_from_workflow` includes `mva`: then they are links
+to the models trained here, for the collections in `mva: clusters` (`EMBCaloClusters` and/or `EMBCaloTopoClusters`).
+The training sample must not use them (`--calibrateClusters`).
+
+## Photon ID
+
+The clusters of the ECAL barrel are classified as photons or pi0s by a BDT (LightGBM), whose inputs are the energy and
+the shower shape parameters of the cluster. It is trained with `ALLEGRO/pi0_photon_identification/bdt/train_BDT.py`
+(see the README there) on a reconstructed sample of photons and pi0s, given in the section `photonid`:
+
+- `targets: [train]`: train the models;
+- `training_sample`: sample with photons and pi0s, e.g. `particles: [gamma, pi0]` with `energy_range: [100, 105000]`
+  (`production` in `config/chain.yaml`); the leading cluster of each event is used;
+- `clusters`: the cluster collections, one model each (default `[EMBCaloClusters, EMBCaloTopoClusters]`, the names
+  expected by the reconstruction);
+- `energy_range`: range of the energy of the clusters (GeV, default `[0, 1000]`);
+- `device` (`cpu` or `gpu`), `threads`, `mem_mb`: resources of the training; `split_seed`: seed of the split in
+  training and test samples; `training_params`: JSON file with the parameters of the LightGBM training.
+
+The script runs with the Python of the virtual environment of `pi0_photon_identification/bdt` (created with its
+`setup.sh`) if it exists, otherwise with that of `mva_cluster_calibrations`, which has the same packages (or with
+`photonid: python`).
+
+| file | content |
+|---|---|
+| `photonid/models/bdt-photonid-weights-<clusters>.{onnx,txt}` | models (ONNX: for the reconstruction) |
+| `photonid/models/bdt-photonid-settings-<clusters>.json` | settings read by the reconstruction (input variables, training parameters), and how the model was made (`trainingInfo`: input files, numbers of clusters, AUC and pi0 efficiency at fixed photon efficiency, versions, git commit) |
+| `photonid/plots/bdt-photonid-*-<clusters>.pdf` | history of the training, importance of the inputs, BDT score, ROC curve, confusion matrices |
+| `photonid/logs/train_<clusters>.log` | logs |
+
+With `--runPhotonID` the reconstruction reads `bdt-photonid-{settings,weights}-EMBCalo{,Topo}Clusters.{json,onnx}` from
+the data folder: those of FCCSW, downloaded by the workflow, or, with `reco: data_from_workflow` including `photonid`,
+links to the models trained here. The training sample must not use them (`--runPhotonID`).
 
 ## Samples
 
@@ -337,6 +372,8 @@ options.
 | `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training` and `clusters` of `config/chain.yaml` |
 | `doMVATraining` (LightGBM, `mva_cluster_calibrations`) | `mva: targets: [train]` |
 | `test_calibration.py` in `mva_cluster_calibrations` | `mva: targets: [evaluate]` |
+| `doPhotonIDTraining` (`workflow/run_all_chain.sh` only; `train_BDT.py` in `pi0_photon_identification/bdt`) | `photonid: targets: [train]`, on the sample `production` |
+| `useTrainedModels` (`workflow/run_all_chain.sh` only) | `reco: data_from_workflow: [mva, photonid]` |
 
 | runParallel.py | sample parameters |
 |---|---|

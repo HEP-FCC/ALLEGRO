@@ -36,75 +36,6 @@ def reco_maps(wc):
     return []
 
 
-# Files of the data folder read by some options of the reconstruction and not made by the workflow (models of the
-# ML tools, crosstalk map). With the data folder of the workflow (reco: maps: true) they are downloaded, when an
-# option of the reconstruction of the sample needs them, from the web site of FCCSW, as by the test of the ALLEGRO
-# reconstruction in FCC-config; other files can be added with reco: data_files: [<name>, ...] (from data_files_url).
-# A file already in the data folder (e.g. a new MVA calibration copied there) is not downloaded again.
-DATA_FILES_URL = RECO_CFG.get("data_files_url") or \
-    f"https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_{DETECTOR_VERSION}"
-RECO_DATA_FILES = {
-    "calibrateClusters": ["lgbm_calibration-CaloClusters.onnx", "lgbm_calibration-CaloTopoClusters.onnx"],
-    "runPhotonID": [f"bdt-photonid-{kind}-EMBCalo{clusters}Clusters.{ext}" for clusters in ("", "Topo")
-                    for kind, ext in (("settings", "json"), ("weights", "onnx"))],
-    "runTRAPPIST": ["TRAPPIST_SWclustering.onnx", "TRAPPIST_topoclustering.onnx"],
-    "addCrosstalk": ["xtalk_neighbours_map_ecalB_thetamodulemerged.root"],
-    "runTrkFinder": ["SimpleGatrIDEAv3o1.onnx"],
-    "runTrkFitter": ["SimpleGatrIDEAv3o1.onnx"],
-}
-# URL of each file (the GGTF model is in the folder of IDEA)
-DATA_FILE_URLS = {f: f"{DATA_FILES_URL}/{f}" for files in RECO_DATA_FILES.values() for f in files}
-DATA_FILE_URLS["SimpleGatrIDEAv3o1.onnx"] = "https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/IDEA/IDEA_o1_v03/SimpleGatrIDEAv3o1.onnx"
-DATA_FILE_URLS.update({f: f"{DATA_FILES_URL}/{f}" for f in RECO_CFG.get("data_files") or []})
-
-
-def reco_option_enabled(args, option):
-    """Whether a boolean option of run_digi_reco.py is enabled in its arguments: --option, --option true/false or
-    --option=true/false, the last one counting (as for argparse); all these options are disabled by default"""
-    enabled = False
-    tokens = shlex.split(args)
-    for i, tok in enumerate(tokens):
-        name, _, value = tok.partition("=")
-        if name != f"--{option}":
-            continue
-        if not value and i + 1 < len(tokens) and not tokens[i + 1].startswith("--"):
-            value = tokens[i + 1]
-        enabled = value.lower() not in ("no", "false", "f", "n", "0") if value else True
-    return enabled
-
-
-def reco_data_files(wc):
-    """Files of the data folder of the workflow needed by the options of the reconstruction of a sample (see above)"""
-    if not (RECO_CFG.get("maps") and reco_data_folder(wc.sample) == os.path.abspath(DATA_DIR) + "/"):
-        return []
-    args = RECO_CFG.get("args", "") + " " + sample_cfg(wc.sample).get("reco_args", "")
-    files = [f for option, names in RECO_DATA_FILES.items() if reco_option_enabled(args, option) for f in names]
-    files += RECO_CFG.get("data_files") or []
-    return sorted(f"{DATA_DIR}/{f}" for f in set(files))
-
-
-rule reco_data_file:
-    # Download of a file of the data folder (see RECO_DATA_FILES). localrule: it runs where Snakemake runs, which has
-    # access to the network also when the jobs run on a batch system; the file is written under a temporary name and
-    # renamed at the end, so that an interrupted download does not leave a truncated file.
-    output:
-        f"{DATA_DIR}/{{dfile}}",
-    wildcard_constraints:
-        dfile="|".join(f.replace(".", r"\.") for f in DATA_FILE_URLS),
-    params:
-        url=lambda wc: DATA_FILE_URLS[wc.dfile],
-    localrule: True
-    run:
-        import shutil
-        import urllib.request
-        try:
-            with urllib.request.urlopen(params.url, timeout=60) as r, open(output[0] + ".part", "wb") as f:
-                shutil.copyfileobj(r, f)
-        except Exception as e:
-            raise RuntimeError(f"cannot download {params.url}: {e}")
-        os.replace(output[0] + ".part", output[0])
-
-
 def reco_calibration(wc):
     """Results of the calibration chain used in the reconstruction (calibration: use:, as useUpdatedCalibrations
     of runParallel.py): sampling fractions and/or upstream and downstream corrections of the ECAL barrel"""
@@ -170,8 +101,9 @@ rule reconstruct:
         common=rules.reco_scripts.output.common,
         # the neighbour and noise maps, if they are made by the workflow
         maps=reco_maps,
-        # the models and other files needed by the options of the reconstruction, downloaded in the data folder
-        data_files=reco_data_files,
+        # the models and other files needed by the options of the reconstruction (data_files.smk, included after this
+        # file: hence the lambda, which calls the function only when the jobs are created)
+        data_files=lambda wc: reco_data_files(wc),
     output:
         chunk_output("reco", f"{OUTDIR}/{{sample}}/reco/{{point}}/chunk{{chunk}}.root"),
     log:

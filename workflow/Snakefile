@@ -49,9 +49,16 @@
 #   calibration.smk  sampling fractions and upstream/downstream corrections of the ECAL barrel, from
 #                    electrons simulated (by the same rule simulate) in the ECAL barrel alone
 #
-# The two chains are connected only through files: the reconstruction jobs take as inputs the maps
-# (with reco: maps: true) and, through reco_scripts, the constants (with calibration: use:). Snakemake
-# then runs the calibration steps that are needed, in the right order, before the reconstruction.
+# and, after the reconstruction of their training samples, the ML models of the clusters:
+#
+#   mva.smk          MVA calibration of the energy of the clusters (training and evaluation)
+#   photonid.smk     photon ID (photon/pi0 discrimination) of the clusters
+#   data_files.smk   models and other files of the data folder needed by the reconstruction: downloaded from FCCSW,
+#                    or links to the models trained by the workflow (reco: data_from_workflow)
+#
+# The chains are connected only through files: the reconstruction jobs take as inputs the maps
+# (with reco: maps: true), the models (data_files.smk) and, through reco_scripts, the constants (with calibration:
+# use:). Snakemake then runs the steps that are needed, in the right order, before the reconstruction.
 #
 # The target files are listed by all_targets() in rules/common.smk, from the configuration.
 #
@@ -81,6 +88,8 @@ include: "rules/calibration.smk"
 include: "rules/reconstruction.smk"
 include: "rules/merge.smk"
 include: "rules/mva.smk"
+include: "rules/photonid.smk"
+include: "rules/data_files.smk"
 
 
 # The first rule of the Snakefile is the default target, used when no target is given on the command

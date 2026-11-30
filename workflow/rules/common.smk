@@ -68,7 +68,7 @@ CALIB_USE_STEPS = ["sampling", "upstream"]
 DATA_DIR = os.path.normpath(os.path.join(OUTDIR, RECO_CFG.get("data_folder") or "data"))
 
 # the names of these directories of the output directory cannot be used for the samples
-RESERVED_NAMES = set(CALIB_XML) | {"geometry", "mva", Path(os.path.relpath(DATA_DIR, OUTDIR)).parts[0]}
+RESERVED_NAMES = set(CALIB_XML) | {"geometry", "mva", "photonid", Path(os.path.relpath(DATA_DIR, OUTDIR)).parts[0]}
 for _name in config.get("samples") or {}:
     if _name in RESERVED_NAMES:
         raise ValueError(f"sample {_name}: this name is used by the calibration chain, choose another one")
@@ -80,11 +80,13 @@ for _step in CALIB_USE - set(CALIB_USE_STEPS):
 # snakemake is run from a Key4hep shell instead of run.sh). env.sh refuses to run if positional
 # arguments are set, hence the "set --"; it also changes directory, hence the explicit return to the
 # working directory of the job. "set -eo pipefail" makes the job fail at the first failing command.
+# ALLEGRO is the repository of the workflow, used by some scripts (e.g. geometry/material_scan.py) to find their
+# files: env.sh sets it only if ALLEGRO is in the work area.
 shell.executable("/bin/bash")
 shell.prefix(
     f'if [ -z "$KEY4HEP_STACK" ]; then set --; JOB_WORKDIR="$PWD"; cd {BASEDIR} && source env.sh {config.get("env_args", "")} > /dev/null 2>&1; cd "$JOB_WORKDIR"; fi; '
     '[ -n "$KEY4HEP_STACK" ] || (echo "ERROR: the setup of the software stack with env.sh failed" >&2; false) || exit 1; '
-    "set -eo pipefail; "
+    f"export ALLEGRO={ALLEGRO_DIR}; set -eo pipefail; "
 )
 
 # Regular expressions that the values of the wildcards must match. By default a wildcard matches any
@@ -325,10 +327,11 @@ def calibration_targets():
 
 
 def all_targets():
-    """Final files of all the configured samples and of the requested calibration and MVA steps: the inputs of rule
-    all"""
-    # mva_targets() is defined in mva.smk, included after this file (the function is called by rule all)
-    targets = calibration_targets() + mva_targets()
+    """Final files of all the configured samples and of the requested calibration, MVA and photon ID steps: the inputs
+    of rule all"""
+    # mva_targets() and photonid_targets() are defined in mva.smk and photonid.smk, included after this file (the
+    # function is called by rule all)
+    targets = calibration_targets() + mva_targets() + photonid_targets()
     for name in config.get("samples") or {}:
         if SIM_OUTDIR and has_sim(name):
             link_sim_dir(name)

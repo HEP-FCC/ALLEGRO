@@ -37,6 +37,12 @@ reco:
   # data_files_url to download: data_files: [<name>, ...]. Files already in the data folder are not downloaded.
   data_files_url: null
   data_files: []
+  # models of the data folder taken from the workflow instead of being downloaded: mva (<outdir>/mva/models, see mva:)
+  # and/or photonid (<outdir>/photonid/models, see photonid:), for the cluster collections trained there
+  # (EMBCaloClusters: sliding-window clusters, EMBCaloTopoClusters: topo clusters). The reconstruction of the samples
+  # using them (--calibrateClusters, --runPhotonID) then waits for the training, and is run again when it changes; the
+  # training samples must not use them.
+  data_from_workflow: []
   # arguments of run_digi_reco.py for all samples (as runParallel.py: save the cells, no pi0 reconstruction)
   args: "--saveCells --reconstructPi0s false"
   # constants of run_digi_reco_common.py to change for all samples, e.g.
@@ -115,6 +121,30 @@ mva:
   label: calibration
   # Python of the virtual environment with LightGBM and ONNX (not in the Key4hep stack); null: venv/bin/python
   # in mva_cluster_calibrations, created by its setup.sh
+  python: null
+
+# BDT for the photon/pi0 discrimination of the clusters (photon ID), with the script of
+# ALLEGRO/pi0_photon_identification/bdt (see rules/photonid.smk)
+photonid:
+  # steps to run:
+  #   train       BDT of each cluster collection, trained on training_sample   <outdir>/photonid/{models,plots}
+  targets: []
+  # reconstructed sample (name in samples:) with photons and pi0s (particles: [gamma, pi0])
+  training_sample: null
+  # cluster collections (the names expected by the reconstruction: EMBCaloClusters and EMBCaloTopoClusters)
+  clusters: [EMBCaloClusters, EMBCaloTopoClusters]
+  # range of the energy of the leading cluster of the events used (GeV)
+  energy_range: [0, 1000]
+  # device for the training (cpu or gpu), threads and memory of the jobs, seed of the split in training and test
+  # samples, optional JSON file with the parameters of the LightGBM training (instead of those of the script)
+  device: cpu
+  threads: 8
+  mem_mb: 16000
+  split_seed: 12345
+  training_params: null
+  # directory of train_BDT.py (null: ALLEGRO/pi0_photon_identification/bdt) and Python of the virtual environment with
+  # LightGBM and ONNX (null: venv/bin/python of that directory if it exists, otherwise that of mva: python)
+  scripts: null
   python: null
 
 # default values of the parameters of the samples

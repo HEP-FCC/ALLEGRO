@@ -29,7 +29,12 @@
 # - doMVATraining trains the MVA calibration with the scripts of ALLEGRO/mva_cluster_calibrations (LightGBM, not
 #   XGBoost) on the photons of doClustersForMVATraining, and doMVAEvaluation evaluates it on the photons of
 #   doClustersForMVAEvaluation: models, plots and results in $runname/mva/{models,plots,data}. The samples are
-#   produced if needed, also if doClustersForMVATraining and doClustersForMVAEvaluation are 0.
+#   produced if needed, also if doClustersForMVATraining and doClustersForMVAEvaluation are 0;
+# - doPhotonIDTraining (not in utils/run_all_chain.sh) trains the photon ID BDT with
+#   ALLEGRO/pi0_photon_identification/bdt/train_BDT.py on the photons and pi0s of doProductionReco: models and plots in
+#   $runname/photonid/{models,plots}; the sample is produced and reconstructed if needed;
+# - with useTrainedModels=1 the reconstruction of doClustersWithCalibrations uses the MVA calibration and the photon
+#   ID trained here (doMVATraining, doPhotonIDTraining) instead of those of FCCSW (reco: data_from_workflow).
 
 # runname="paper_LArPb"
 runname="test"
@@ -69,6 +74,13 @@ doClustersForMVAEvaluation=0
 doMVAEvaluation=0
 # produce clusters adding also output of MVA calibration and photonID tool
 doClustersWithCalibrations=0
+# train the photon ID BDT (LightGBM, with ALLEGRO/pi0_photon_identification/bdt; device: cpu or gpu) on the photons
+# and pi0s of the production sample (doProductionSim, doProductionReco)
+doPhotonIDTraining=0
+photonIDDevice=cpu
+# use the MVA calibration and the photon ID trained here (doMVATraining, doPhotonIDTraining) in the reconstruction of
+# doClustersWithCalibrations, instead of the models of FCCSW
+useTrainedModels=0
 
 doSimulation=0
 doReconstruction=0
@@ -122,6 +134,11 @@ use=()
 mvatargets=()
 (( doMVATraining > 0 )) && mvatargets+=(train)
 (( doMVAEvaluation > 0 )) && mvatargets+=(evaluate)
+photonidtargets=()
+(( doPhotonIDTraining > 0 )) && photonidtargets+=(train)
+datafromworkflow=()
+(( useTrainedModels > 0 && doMVATraining > 0 )) && datafromworkflow+=(mva)
+(( useTrainedModels > 0 && doPhotonIDTraining > 0 )) && datafromworkflow+=(photonid)
 
 config=$runname/log/workflow_config.yaml
 cat > $config <<EOF
@@ -132,6 +149,7 @@ keep_chunks: $keepChunks
 reco:
   data_folder: data
   maps: $(yesno $makeMaps)
+  data_from_workflow: [$(IFS=,; echo "${datafromworkflow[*]}")]
 calibration:
   targets: [$(IFS=,; echo "${targets[*]}")]
   use: [$(IFS=,; echo "${use[*]}")]
@@ -152,6 +170,10 @@ mva:
   training_sample: training
   evaluation_sample: clusters
   device: $mvaDevice
+photonid:
+  targets: [$(IFS=,; echo "${photonidtargets[*]}")]
+  training_sample: production
+  device: $photonIDDevice
 sample_defaults:
   threads: $nThreads
 # detectors whose hits are not saved in the large productions (as in runParallel.py --simprod)
@@ -209,7 +231,7 @@ if (( doSimulation > 0 || doReconstruction > 0 )); then
     reco: $(yesno $doReconstruction)
 EOF
 fi
-if (( doProductionSim > 0 || doProductionReco > 0 )); then
+if (( doProductionSim > 0 || doProductionReco > 0 || doPhotonIDTraining > 0 )); then
     # runParallel.py --nEvt 100000 --particles gamma pi0 --simprod, then --recprod
     add_sample <<EOF
   production:
@@ -217,13 +239,13 @@ if (( doProductionSim > 0 || doProductionReco > 0 )); then
     energy_range: [100, 105000]
     events: 100000
     drop_hits: *drop_hits
-    reco: $(yesno $doProductionReco)
+    reco: $(yesno $((doProductionReco + doPhotonIDTraining)))
 EOF
 fi
 (( nsamples == 0 )) && echo "  {}" >> $config
 
-if (( ${#targets[@]} > 0 || ${#mvatargets[@]} > 0 || nsamples > 0 )); then
-    echo "Running the workflow for the calibration steps [${targets[*]}], the MVA steps [${mvatargets[*]}] and $nsamples samples..."
+if (( ${#targets[@]} > 0 || ${#mvatargets[@]} > 0 || ${#photonidtargets[@]} > 0 || nsamples > 0 )); then
+    echo "Running the workflow for the calibration steps [${targets[*]}], the MVA steps [${mvatargets[*]}], the photon ID steps [${photonidtargets[*]}] and $nsamples samples..."
     log=$runname/log/workflow.log
     # printf %q quotes the options, e.g. --config 'calibration={...}', since exec_cmd evaluates the command
     exec_cmd "$workflowdir/run.sh --configfile $config $(printf '%q ' "$@")" "$log"

@@ -3,8 +3,17 @@
 # (Snakemake merges the configuration files in order, also inside samples: and calibration:), e.g. from run/:
 #   ../ALLEGRO/workflow/run.sh [--htcondor] --configfile ../ALLEGRO/workflow/config/chain.yaml \
 #       ../ALLEGRO/workflow/config/test_chain.yaml [../ALLEGRO/workflow/config/site_lxplus.yaml] --config outdir=test_chain
-# The numbers of events are only enough to run all the steps, not for meaningful calibrations.
+# The numbers of events are only enough to run all the steps, not for meaningful calibrations. The MVA calibration and
+# the photon ID are trained on the samples training and production, and used by the reconstruction of
+# clusters_smallSWcluster (--calibrateClusters --runPhotonID) instead of the models of FCCSW.
 outdir: test_chain
+reco:
+  data_from_workflow: [mva, photonid]
+mva:
+  clusters: [EMBCaloClusters, EMBCaloTopoClusters]
+photonid:
+  targets: [train]
+  training_sample: production
 calibration:
   targets: [gdml, xml, x0, neighbours, noise, sampling, upstream, sampling_vs_energy, sampling_vs_theta]
   # pass the sampling fractions and the corrections to the following steps, to test also this part of the chain
@@ -25,7 +34,7 @@ samples:
     energies: [1000, 10000, 50000]
     events: 200
   production:
-    events: 20
+    events: 100
   zqq:
     events: 20
     events_per_job: 10
