@@ -10,9 +10,9 @@ Code moved from https://gitlab.cern.ch:8443/gmarchio/fcc-lar-photonid
 source setup.sh
 ```
 
-Note: the code reads the name of the variables in the shapeParameters array from the file metadata using the FCCSW software.
-It assumes that it has been setup in the directory ~/work/fcc/allegro/fullsim following the instructions in https://gitlab.cern.ch/gmarchio/FCC-scripts/-/blob/main/README.md
-If the directory path is different, it should be modified in the script getMetaData.sh.
+Note: the code reads the name of the variables in the shapeParameters array from the file metadata using the Key4hep
+software: `getMetaData.sh` sets up the Key4hep nightlies from cvmfs (or uses the Key4hep environment saved by the caller
+in `KEY4HEP_SAVED_PYTHONPATH` and `KEY4HEP_SAVED_LD_LIBRARY_PATH`) and runs `printMetaData.py`.
 
 ## Usage
 In a fresh shell, setup the environment:
@@ -22,8 +22,15 @@ source env.sh
 
 To train and test the BDT in a given energy range:
 ```
-python train_BDT.py --emin 0 --emax 1000 --outdir inclusive
+python train_BDT.py --emin 0 --emax 1000 --outdir inclusive --clusters EMBCaloClusters \
+    --gamma <reconstructed photons>.root --pi0 <reconstructed pi0s>.root --device cpu
 ```
+Several files can be given after `--gamma` and `--pi0`. The training runs on the GPU by default (`--device gpu`).
+The events are split in training and test samples with a fixed seed (`--splitSeed`, default 12345), so that the
+training is reproducible. The models are written in `<outdir>/models`: `bdt-photonid-weights-<clusters>.onnx` and
+`bdt-photonid-settings-<clusters>.json` are the files read by the reconstruction (`PhotonIDTool`); the settings file
+also contains information about the training (`trainingInfo`: command, input files, number of clusters, performance,
+versions of the software and git commit of this code). The plots are written in `<outdir>/plots`.
 
 To compare the inclusive BDT and the 5 BDTs in 0-20, 20-40, 40-60, 60-80, 80-100 GeV ranges:
 ```
