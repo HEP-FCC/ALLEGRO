@@ -11,6 +11,15 @@
 # capacitances_ecalbarrel.root
 # elecNoise_ecalbarrel.root
 # in folder noise_capa_ecalbarrel
+#
+# Update December 2026 (G. Marchiori), with respect to create_noise_file_chargePreAmp_theta_update2025.py:
+# - noise vs capacitance: ENC = sqrt(a * C^2 + b) fitted to the ENC vs capacitance of the GETROC (ex-CALOROC)
+#   preamplifier for LAr from Aimie Laffitte (Omega), between 0 and 800 pF (the fit reproduces them within 1%);
+#   before, points read from an earlier plot of Aimie Laffitte, giving a 16-42% higher ENC between 100 and 600 pF
+# - reads the capacitances of create_capacitance_file_ecalbarrel.py (capacitances_perSource_ecalbarrel.root)
+# - only one set of noise histograms, h_elecNoise_fcc_<layer> (read by the reconstruction): h_elecNoise_all_ and
+#   h_elecNoise_withTraceCap_, identical to them since 2025, are no longer written
+# - output files without "_theta" and "FCCee" in their names
 
 from ROOT import TH1F, TCanvas, TLegend, TFile, gStyle, gPad
 import ROOT

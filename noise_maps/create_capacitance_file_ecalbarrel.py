@@ -10,6 +10,22 @@
 # Update 2025 (J. Pekkanen): PCB dimensions of the CERN PCBv2, capacitance per length of the shields and of the
 # signal traces measured on PCBv2, number of shields per pad fixed, dielectric between signal pad and absorber
 # taken into account in the detector capacitance
+#
+# Update December 2026 (G. Marchiori), with respect to create_capacitance_file_theta_update2025.py:
+# - geometry and segmentation of the simulated detector, from a dry run of ddsim and from the compact file
+#   (getECalBarrelNumbersForNoise.py, --geometry), so that the noise corresponds to the simulated cells
+# - lengths of the layers along the electrode from k4geo, used directly (before: PCBv2 cell lengths converted to
+#   radial lengths with sin(inclination) and back with inclinedTotal/activeTotal, giving lengths 8.7% too long)
+# - signal trace lengths: the trace of a layer runs over the layers behind it (extraction from the back), starting
+#   traceOffset = 6 mm inside its cell (before: the cumulative lengths from the front, reversed)
+# - thickness of the PCB from the simulation (1.2 mm): the thicknesses of its layers (1.31 mm in total for PCBv2)
+#   are scaled to it, with a warning
+# - trace capacitance: 0.15 pF/mm per trace, measured by Zuchen Huang on the latest prototype for the ALLEGRO paper
+#   (before: 0.1868 pF/mm), multiplied by the number of merged modules, i.e. one trace per electrode (before:
+#   nmultTrace = 2, not understood)
+# - shield capacitance: unchanged (2 x 0.1149 pF/mm, one signal-pad-plus-shield layer on each side of the
+#   electrode), comments clarified
+# - output files without "_theta_update2025" in their names
 
 from ROOT import TH1F, TF1, TF2, TCanvas, TLegend, TFile, gStyle, gROOT
 from math import ceil, sin, cos, log, tan, pi, sqrt, asin, degrees
@@ -197,7 +213,8 @@ inch2mm = 25.4
 # (to be decided: 1/4 of it for each strip, or all of it for the strip below which the line runs)
 capa_per_mm = [0.1149 * 2] * numLayers
 capa_per_mm[stripLayer] = 0
-# capa per length of a signal trace (pF/mm), measured by Zuchen on the latest prototype (paper, fig. 14), to be confirmed
+# capa per length of a signal trace (pF/mm), measured by Zuchen Huang on the latest prototype for the ALLEGRO paper
+# (fig. 14), to be confirmed
 # (before: 0.1868 pF/mm, measured on PCBv2, T3 cell 1)
 stripLineCapaDensity = 0.15
 # stripLineCapaDensity = 0.1868
