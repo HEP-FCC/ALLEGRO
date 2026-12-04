@@ -166,11 +166,12 @@ nMergedModules = [module_merging]*numLayers
 
 # PCB: traces
 # the signals are extracted from the back of the PCB: the traces running over the signal pads of a layer are those
-# of the cells of the layers in front of it, i.e. one per layer, except for the strip layer which has 4 cells (strips)
-# per cell of the other layers. Layer 0: 0 traces, strip layer 1: 1, layer i > 1: i - 1 + 4 = i + 3
+# of the cells of the layers in front of it, i.e. one per layer, except for the strip layer which has theta_merging
+# cells (strips) per cell of the other layers. E.g. with 4 strips in layer 1: layer 0: 0 traces, strip layer 1: 1,
+# layer i > 1: i - 1 + 4 = i + 3
 tracesPerLayer = [i for i in range(numLayers)]
 for i in range(stripLayer+1, numLayers):
-    tracesPerLayer[i] += 3
+    tracesPerLayer[i] += theta_merging - 1
 
 # PCB: dimensions [mm] (CERN PCBv2; the previous ones were mainly from the Paris PCBv3)
 hhv = 0.1
@@ -253,6 +254,14 @@ if verbose:
     print("traces per layer =", tracesPerLayer)
     print("pcbThickness: %f mm" % pcbThickness)
     print("capa_per_mm (pF/mm) = " , capa_per_mm)
+    # in a layer whose cells are not merged in theta (the strips), several cells correspond to one cell of the other
+    # layers, and the traces of the layers in front run below only some of them (one trace below each)
+    for i in range(numLayers):
+        nCells = theta_merging // nMergedThetaCells[i]
+        if nCells > 1 and tracesPerLayer[i] > 0:
+            print(f"  layer {i}: the {tracesPerLayer[i]} trace(s) run below only {min(tracesPerLayer[i], nCells)} of the "
+                  f"{nCells} cells corresponding to one cell of the other layers, not below all of them"
+                  + (": their shield capacitance is neglected (capa_per_mm = 0)" if capa_per_mm[i] == 0 else ""))
 
 # Fill the layer length, trace length, etc
 real_radial_separation = [rmin]
