@@ -13,8 +13,11 @@
 import argparse
 import subprocess
 import os
+import sys
+import shutil
 import math
 import datetime
+import platform
 import uproot
 import numpy as np
 import json
@@ -33,7 +36,8 @@ from sklearn.metrics import accuracy_score
 from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
 from sklearn.metrics import roc_auc_score as ras
 from sklearn.metrics import roc_curve as rc
-from skl2onnx.common.data_types import FloatTensorType
+# the input types of onnxmltools (those of skl2onnx are not accepted by the LightGBM converter of recent versions)
+from onnxmltools.convert.common.data_types import FloatTensorType
 
 # -------------------------------------------------------------------------------------------
 
@@ -68,12 +72,15 @@ metric_frequency = 10 # print auc every 10 events
 trainingParams = ''
 
 # the folder with the pi0 and gamma root files, the file and tree names
+# (default input files, which can be changed with --gamma and --pi0)
 # basedir = "/home/lit/public/allegro/photonID_sample/strip_L3_1M/"
 # basedir = "/home/lit/public/giovanni/sample/photonID_stripL3/production_reconstruction/"
 # basedir = os.getcwd() + "/"
 basedir = "/home/gmarchio/work/fcc/allegro/fullsim/run/test/training_reconstruction_3/"
 gamma_filename = "production_reconstruction_particle_gamma.root"
 pi0_filename = "production_reconstruction_particle_pi0.root"
+# seed of the split of the events in training and test samples, so that the training is reproducible
+splitSeed = 12345
 
 treename = 'events'
 shapeParameterNames = []  # to be readout from the files
@@ -93,8 +100,7 @@ if trainingTool == 'xgboost':
 elif trainingTool == 'lgbm':
     import lightgbm as lgb
 else:
-    print('Unknown training tool', trainingTool)
-    exit(0)
+    sys.exit(f'Unknown training tool {trainingTool}')
 
 
 # -------------------------------------------------------------------------------------------
@@ -106,7 +112,7 @@ def read_metadata(filename, clusters):
     shapeParameterNames = []
 
     # Invoke the shell script and capture the output
-    output = subprocess.check_output(['./getMetaData.sh', filename, clusters], shell=False)
+    output = subprocess.check_output([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'getMetaData.sh'), filename, clusters], shell=False)
 
     # Decode the output (it's a bytes object) and split it into lines
     lines = output.decode().splitlines()
@@ -362,7 +368,7 @@ def plot_vars(gamma_df, pi0_df):
     print('Number of variables to plot:', nvars)
     print('Variables per page: %d (%d x %d)' % (varsperpage, nrows, ncols))
     print('Number of pages to print:', npages)
-    with PdfPages('{outdir}/plots/showershapes-{clustercollection}.pdf') as pdf:
+    with PdfPages(f'{outdir}/plots/showershapes-{clustercollection}.pdf') as pdf:
         for ipage in range(npages):
             print('Page: ', ipage)
             if ipage < npages - 1:
@@ -428,9 +434,10 @@ def clean_dfs(gamma_df, pi0_df):
     # sanity check: drop theta and phi of cluster barycenter if they were included in initial list of features, as well as cluster index
     columns_to_drop1 = gamma_df.columns[gamma_df.columns.str.startswith('theta_EMB_layer')]
     columns_to_drop2 = gamma_df.columns[gamma_df.columns.str.startswith('phi_EMB_layer')]
+    # dR_over_E exists only for the topo clusters
     columns_to_drop = ['icl'] + columns_to_drop1.tolist() + columns_to_drop2.tolist() + ['dR_over_E']
-    gamma_df = gamma_df.drop(columns_to_drop, axis=1)
-    pi0_df = pi0_df.drop(columns_to_drop, axis=1)
+    gamma_df = gamma_df.drop(columns_to_drop, axis=1, errors='ignore')
+    pi0_df = pi0_df.drop(columns_to_drop, axis=1, errors='ignore')
 
     # can also do
     # gamma_df = gamma_df.dropna()
@@ -467,7 +474,7 @@ def trainBDT(df):
         print(X)
 
     # split the input dataset in train and test samples
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.15)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.15, random_state=splitSeed)
 
     # scale input variables
     if scaleInputs:
@@ -495,7 +502,7 @@ def trainBDT(df):
             file = open(trainingParams, 'r')
             params = json.loads(file.read())
             file.close()
-            os.cmd(f'cp -f {trainingParams} {outdir}/models/bdt-photonid-trainingparams-{clustercollection}.json')
+            # (the parameters are also written below to the same file)
         else:
             params = {
                 # 'task': 'train',
@@ -515,7 +522,7 @@ def trainBDT(df):
                 'is_provide_training_metric': True,
                 # 'num_threads': 24,
                 'verbosity': 0,
-                'device': 'gpu'
+                'device': device
             }
     elif trainingTool == 'xgboost':
         initial_model = xgb.XGBClassifier(n_estimators=epochs,
@@ -526,7 +533,7 @@ def trainBDT(df):
                                           colsample_bylevel=0.7,
                                           base_score=y_train.mean(),
                                           tree_method="hist",
-                                          device="cuda",
+                                          device="cuda" if device == "gpu" else "cpu",
                                           # eval_metric='error',
                                           eval_metric='auc',
                                           objective="binary:logistic",
@@ -661,6 +668,10 @@ parser.add_argument('--overwriteDir', action='store_true', help='pass this optio
 parser.add_argument('--indir', type=str, default='', help='The folder where the BDT to test is located (this option is only valid when skipTraining is enabled)')
 parser.add_argument('--trainingParams', type=str, default='', help='An optional json file containing the parameters for the BDT training')
 parser.add_argument('--clusters', type=str, default='CaloClusters', help='The input cluster collection')
+parser.add_argument('--gamma', type=str, nargs='+', default=[basedir + gamma_filename], help='The reconstructed files of the photons (signal)')
+parser.add_argument('--pi0', type=str, nargs='+', default=[basedir + pi0_filename], help='The reconstructed files of the pi0s (background)')
+parser.add_argument('--device', type=str, choices=['cpu', 'gpu'], default='gpu', help='The device used for the training')
+parser.add_argument('--splitSeed', type=int, default=splitSeed, help='The seed of the split of the events in training and test samples')
 
 args = parser.parse_args()
 emin = int(args.emin)
@@ -672,23 +683,23 @@ doTraining = not args.skipTraining
 indir = args.indir
 trainingParams = args.trainingParams
 clustercollection = args.clusters
+gamma_files = args.gamma
+pi0_files = args.pi0
+device = args.device
+splitSeed = args.splitSeed
 
 if doTraining:
 
     if indir != '':
-        print('Configuration error: options indir and skipTraining cannot be set at the same time')
-        exit(0)
+        sys.exit('Configuration error: option indir can be set only when skipTraining is enabled')
     indir = outdir
 
     if os.path.isdir(outdir):
         print('Output directory already exists, if you continue the previous training will be overwritten')
         if not overwriteDir:
-            print('If you really want to overwrite the previous training, delete the directory or pass the --overwriteDir flag')
-            exit(0)
-    else:
-        os.mkdir(outdir)
-        os.mkdir(outdir + '/plots')
-        os.mkdir(outdir + '/models')
+            sys.exit('If you really want to overwrite the previous training, delete the directory or pass the --overwriteDir flag')
+    os.makedirs(outdir + '/plots', exist_ok=True)
+    os.makedirs(outdir + '/models', exist_ok=True)
 
     dataForJson = {
         "timeStamp": str(datetime.datetime.now()),
@@ -697,10 +708,9 @@ if doTraining:
     }
 
     # read the metadata in the gamma and pi0 files and make sure they are the sam
-    shapeParameterNames_gamma = read_metadata(basedir + gamma_filename, f'Augmented{clustercollection}')
-    shapeParameterNames_pi0 = read_metadata(basedir + pi0_filename,  f'Augmented{clustercollection}')
-    assert shapeParameterNames_gamma == shapeParameterNames_pi0, 'shower shape decorations must be the same in the two files'
-    shapeParameterNames = shapeParameterNames_gamma
+    shapeParameterNames = read_metadata(gamma_files[0], f'Augmented{clustercollection}')
+    for filename in gamma_files[1:] + pi0_files:
+        assert read_metadata(filename, f'Augmented{clustercollection}') == shapeParameterNames, 'shower shape decorations must be the same in all the files'
     # write the list of parameter names used at training time to the models directory
     outfile = f'{outdir}/models/metadata-{clustercollection}.json'
     print('\nMetadata have been read correctly from the two files. Writing to output file', outfile)
@@ -718,8 +728,8 @@ if doTraining:
     # read the photon and pi0 files into pandas dataframes
     # add the column with the class (0 for bkg, 1 for signal) for the BDT
     # print the content of the datasets
-    gamma_df = read_events(basedir + gamma_filename, treename, emin, emax, 1)
-    pi0_df = read_events(basedir + pi0_filename, treename, emin, emax, 0)
+    gamma_df = pd.concat([read_events(f, treename, emin, emax, 1) for f in gamma_files], ignore_index=True)
+    pi0_df = pd.concat([read_events(f, treename, emin, emax, 0) for f in pi0_files], ignore_index=True)
 
     # example of how to read only some variables:
     # gamma_df = read_events(gamma_filename, treename, shapeParamsIndex=[0,1,2,3])
@@ -907,11 +917,47 @@ disp2.figure_.clear()
 plotImp(model, pd.DataFrame(X))
 
 # print bkg eff at some benchmark sig eff
-get_bkg_eff(0.8, tpr, fpr)
-get_bkg_eff(0.9, tpr, fpr)
-get_bkg_eff(0.95, tpr, fpr)
-get_bkg_eff(0.99, tpr, fpr)
+pi0_eff = {f'{sig_eff:g}': float(get_bkg_eff(sig_eff, tpr, fpr)) for sig_eff in (0.8, 0.9, 0.95, 0.99)}
 print("\n")
+
+# information about the training, to reproduce it, saved with the settings of the model (the reconstruction reads only
+# the other entries of the settings file)
+if doTraining:
+    def git_info(directory):
+        try:
+            commit = subprocess.check_output(['git', '-C', directory, 'rev-parse', 'HEAD'], text=True).strip()
+            modified = subprocess.check_output(['git', '-C', directory, 'status', '--porcelain', '.'], text=True).strip() != ''
+            return {'commit': commit, 'modified': modified}
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+    versions = {'python': platform.python_version()}
+    for module in ['lightgbm', 'xgboost', 'onnx', 'onnxmltools', 'sklearn', 'numpy', 'pandas', 'uproot']:
+        if module in sys.modules:
+            versions[module] = getattr(sys.modules[module], '__version__', 'unknown')
+    dataForJson['trainingInfo'] = {
+        'command': ' '.join(sys.argv),
+        'host': platform.node(),
+        'inputFiles': {'gamma': [os.path.abspath(f) for f in gamma_files], 'pi0': [os.path.abspath(f) for f in pi0_files]},
+        'clusterEnergyRange': [emin, emax],
+        'numberOfClusters': {'gamma': len(gamma_df), 'pi0': len(pi0_df)},
+        'numberOfTrainingClusters': len(y_train),
+        'numberOfTestClusters': len(y_test),
+        'splitSeed': splitSeed,
+        'device': device,
+        'performance': {
+            'trainAUC': float(train_auc),
+            'testAUC': float(test_auc),
+            'pi0EfficiencyAtPhotonEfficiency': pi0_eff,
+        },
+        'key4hepStack': os.environ.get('KEY4HEP_STACK', ''),
+        'versions': versions,
+        'git': git_info(os.path.dirname(os.path.abspath(__file__))),
+    }
+    outfile = f'{outdir}/models/bdt-photonid-settings-{clustercollection}.json'
+    print('Writing the information about the training to', outfile)
+    with open(outfile, 'w') as json_file:
+        json.dump(dataForJson, json_file, indent=4)
 
 # a sanity check: calculate score for given set of values
 # X_test = [[
