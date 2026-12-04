@@ -164,6 +164,26 @@ nMergedThetaCells = [theta_merging]*numLayers
 nMergedThetaCells[stripLayer] = 1
 nMergedModules = [module_merging]*numLayers
 
+# the numbers of the simulated geometry used in the calculation
+if verbose:
+    print()
+    print("Geometry of the ECAL barrel (%s):" % (args.geometry if args.geometry else "ALLEGRO_o1_v03, written in the script"))
+    print("  rmin = %f mm" % ecal_active_rmin_mm)
+    print("  thickness of the calorimeter (activeTotal) = %f mm" % ecal_active_thickness_mm)
+    print("  number of planes =", Nplanes)
+    print("  inclination of the electrodes = %f deg" % electrode_inclination_deg)
+    print("  thickness of the absorber = %f mm" % absorber_thickness_mm)
+    print("  thickness of the PCB = %f mm" % pcb_thickness_mm)
+    print("  number of layers =", numLayers)
+    print("  lengths of the layers along the electrode (mm) =", [round(length, 4) for length in readoutLayerParallelLengths])
+    print("  total length of the electrode (inclinedTotal) = %f mm" % total_electrode_length_mm)
+    print("  theta: grid size = %f, offset = %f -> minTheta = %f, maxTheta = %f, numTheta = %d"
+          % (grid_size_theta, offset_theta, minTheta, maxTheta, numTheta))
+    print("  strip layer =", stripLayer)
+    print("  merged cells in theta =", nMergedThetaCells)
+    print("  merged modules =", nMergedModules)
+    print()
+
 # PCB: traces
 # the signals are extracted from the back of the PCB: the traces running over the signal pads of a layer are those
 # of the cells of the layers in front of it, i.e. one per layer, except for the strip layer which has theta_merging
@@ -219,7 +239,9 @@ capa_per_mm[stripLayer] = 0
 # (before: 0.1868 pF/mm, measured on PCBv2, T3 cell 1)
 stripLineCapaDensity = 0.15
 # stripLineCapaDensity = 0.1868
-# the signal trace starts inside the cell, at about this distance from its outer edge (mm)
+# The signal trace of a cell does not start exactly at the outer edge of its signal pad (the edge towards the back of
+# the electrode, where the signals are extracted), but inside the cell, about 6 mm from that edge (J. Pekkanen, PCBv2):
+# its length is the sum of the lengths of the layers behind the cell plus this offset (mm)
 traceOffset = 6.0
 
 # multiplicative factors
@@ -238,30 +260,22 @@ passiveThickness = absorber_thickness_mm
 deltaTheta = grid_size_theta
 inclinedTotal = total_electrode_length_mm
 if verbose:
-    print("minTheta =", minTheta)
-    print("maxTheta =", maxTheta)
-    print("deltaTheta =", grid_size_theta)
-    print("numTheta =", numTheta)
-    print("number of planes =", Nplanes)
-    print("rmin = %f mm" % rmin)
-    print("activeTotal = %f mm" % activeTotal)
-    print("inclination (deg) =", electrode_inclination_deg)
-    print("inclinedTotal = %f mm" % inclinedTotal)
-    print("passiveThickness = %f mm" % passiveThickness)
-    print("number of layers =", numLayers)
-    print("merged cells in theta =", nMergedThetaCells)
-    print("merged modules =", nMergedModules)
-    print("traces per layer =", tracesPerLayer)
-    print("pcbThickness: %f mm" % pcbThickness)
-    print("capa_per_mm (pF/mm) = " , capa_per_mm)
+    print("Other inputs of the calculation (PCB, measured capacitances):")
+    print("  thickness of the PCB from its layers (after the scaling, if any): %f mm" % pcbThickness)
+    print("  traces per layer =", tracesPerLayer)
+    print("  capacitance per length of the shields (capa_per_mm, pF/mm) =", capa_per_mm)
     # in a layer whose cells are not merged in theta (the strips), several cells correspond to one cell of the other
     # layers, and the traces of the layers in front run below only some of them (one trace below each)
     for i in range(numLayers):
         nCells = theta_merging // nMergedThetaCells[i]
         if nCells > 1 and tracesPerLayer[i] > 0:
-            print(f"  layer {i}: the {tracesPerLayer[i]} trace(s) run below only {min(tracesPerLayer[i], nCells)} of the "
+            print(f"    layer {i}: the {tracesPerLayer[i]} trace(s) run below only {min(tracesPerLayer[i], nCells)} of the "
                   f"{nCells} cells corresponding to one cell of the other layers, not below all of them"
                   + (": their shield capacitance is neglected (capa_per_mm = 0)" if capa_per_mm[i] == 0 else ""))
+    print("  capacitance per length of a signal trace = %f pF/mm" % stripLineCapaDensity)
+    print("  offset of the signal traces = %f mm (they start inside their cell, at this distance from its outer edge)"
+          % traceOffset)
+    print()
 
 # Fill the layer length, trace length, etc
 real_radial_separation = [rmin]

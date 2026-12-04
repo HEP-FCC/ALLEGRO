@@ -61,6 +61,11 @@ def noise_vs_capa(capacitance, a, b):
     return np.sqrt(a * capacitance**2 + b)
 (a, b), _ = curve_fit(noise_vs_capa, points_capa, points_noise)
 print("Noise vs capacitance: ENC = sqrt(a * C^2 + b) with a = {a}, b = {b}".format(a=a, b=b))
+print("  C [pF]   ENC [e-]   fit [e-]   fit/ENC - 1")
+for capa, enc in zip(points_capa, points_noise):
+    fit = noise_vs_capa(capa, a, b)
+    print("  {:6.1f}   {:8.2f}   {:8.2f}   {:+6.2f}%".format(capa, enc, fit, 100. * (fit / enc - 1.)))
+print()
 def get_noise_charge_rms(capacitance):
     return noise_vs_capa(capacitance, a, b) # number of electrons
 
