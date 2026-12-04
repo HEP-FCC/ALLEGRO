@@ -67,7 +67,7 @@ outputFileName = "cellNoise_map_electronicsNoiseLevel"
 geotools = []
 
 if "ecalBarrel" in detectors:
-    ecalBarrelNoiseFile = "noise_capa_ecalbarrel/elecNoise_ecalBarrelFCCee_theta.root"
+    ecalBarrelNoiseFile = "noise_capa_ecalbarrel/elecNoise_ecalbarrel.root"
     ecalBarrelNoiseRMSHistName = "h_elecNoise_fcc_"
     if not os.path.isfile(ecalBarrelNoiseFile):
         print(f"Error: noise file '{ecalBarrelNoiseFile}' does not exist.", file=sys.stderr)
@@ -112,7 +112,7 @@ else:
     ECalBarrelNoiseTool = None
 
 if "ecalEndcap" in detectors:
-    ecalEndcapNoiseFile =    "./noise_capa_ecalendcap/elecNoise_ecalendcap.root"
+    ecalEndcapNoiseFile = "noise_capa_ecalendcap/elecNoise_ecalendcap.root"
     if not os.path.isfile(ecalEndcapNoiseFile):
         print(f"Error: noise file '{ecalEndcapNoiseFile}' does not exist.", file=sys.stderr)
         sys.exit(1)

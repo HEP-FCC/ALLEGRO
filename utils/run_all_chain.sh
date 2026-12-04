@@ -256,8 +256,8 @@ if (( $doNoiseMaps > 0 )); then
     #echo "Creating the ecal barrel noise histograms..."
     #exec_cmd "python -u ../FCC-scripts/create_noise_file_chargePreAmp_theta.py" "log/createNoiseHistsECalBarrel.log"
 
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_theta_update2025.py" "../../log/createNoiseMaps.log"
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_chargePreAmp_theta_update2025.py" "../../log/createNoiseMaps.log" "append"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py" "../../log/createNoiseMaps.log"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py" "../../log/createNoiseMaps.log" "append"
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
 
@@ -272,7 +272,7 @@ if (( $doNoiseMaps > 0 )); then
     ln -sf cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine.root cellNoise_map_electronicsNoiseLevel_ecalB_thetamodulemerged.root
     ln -sf cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine.root cellNoise_map_endcapTurbine_electronicsNoiseLevel.root
     # electronics noise per cell, needed with --addNoise
-    ln -sf noise_capa_ecalbarrel/elecNoise_ecalBarrelFCCee_theta.root elecNoise_ecalBarrelFCCee_theta.root
+    ln -sf noise_capa_ecalbarrel/elecNoise_ecalbarrel.root elecNoise_ecalBarrelFCCee_theta.root
     ln -sf noise_capa_ecalendcap/elecNoise_ecalendcap.root elecNoise_ecalendcap.root
 
     echo "Noise maps created. To compare to a previous map to check if they are identical or not, you can use the compareMaps script"

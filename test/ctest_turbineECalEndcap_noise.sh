@@ -19,7 +19,7 @@ echo "# Creating capacitance file #"
 echo "#############################"
 echo
 python $ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml || exit 1
-outFile=endcap_capacitances.root
+outFile=capacitances_ecalendcap.root
 if [ ! -f $outFile ]; then
     echo "Output file missing"
     exit -1

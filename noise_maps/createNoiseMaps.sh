@@ -1,8 +1,14 @@
 #!/usr/bin/bash
 
+# create the noise maps of the calorimeters, in the directory where the script is run
+# usage: <path to ALLEGRO>/noise_maps/createNoiseMaps.sh
+
 xmldir=FCCee/ALLEGRO/compact/ALLEGRO_o1_v03
 xmlfileFullDet=ALLEGRO_o1_v03
 xmlfileECal=ECalBarrel_thetamodulemerged
+
+# directory of the scripts (the one of this script)
+scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 exec_cmd() {
     local cmd="$1"
@@ -15,36 +21,42 @@ exec_cmd() {
     # $cmd 2>&1 | tee $log
     # this redirects the output to file
     $cmd >  $log 2>&1
-    retcode=${PIPESTATUS[0]}
+    retcode=$?
     if [ $retcode -eq 0 ]; then
         echo -e "\e[1;42mDONE\e[0m"
         echo
     else
         echo -e "\e[1;41mFAILED\e[0m"
-        exit
+        exit 1
     fi
 }
 
 # Create noise maps for digitisation and topoclustering
-# Some scripts need the sampling fractions, so this step should be run after the sampling fraction calculation
+# The ecal barrel noise needs the sampling fractions (SFfcc in create_noise_file_ecalbarrel.py)
 #
 mkdir -p log
 echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
 exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "log/dryRunForNoise.log"
 
-#echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
-#exec_cmd "python -u getECalBarrelNumbersForNoise.py" "log/getECalBarrelNumbersForNoise.log"
+echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
+exec_cmd "python -u $scriptdir/getECalBarrelNumbersForNoise.py --log log/dryRunForNoise.log --xml $K4GEO/$xmldir/$xmlfileECal.xml --output ecalBarrelNumbersForNoise.json" "log/getECalBarrelNumbersForNoise.log"
 
-#echo "Creating the ecal barrel capacitance histograms..."
-#exec_cmd "python -u create_capacitance_file_theta.py" "log/createCapacitanceECalBarrel.log"
+echo "Creating the ecal barrel capacitance histograms..."
+exec_cmd "python -u $scriptdir/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "log/createCapacitanceECalBarrel.log"
 
-#echo "Creating the ecal barrel noise histograms..."
-#exec_cmd "python -u create_noise_file_chargePreAmp_theta.py" "log/createNoiseHistsECalBarrel.log"
+echo "Creating the ecal barrel noise histograms..."
+exec_cmd "python -u $scriptdir/create_noise_file_ecalbarrel.py" "log/createNoiseHistsECalBarrel.log"
 
-#echo "Creating the ecal noise map..."
-#exec_cmd "k4run noise_map_theta.py --detector $xmldir/$xmlfileFullDet.xml" "log/createNoiseMapEcal.log"
+echo "Creating the ecal endcap capacitance histograms..."
+exec_cmd "python -u $scriptdir/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "log/createCapacitanceECalEndcap.log"
 
-#echo "Creating the ecal+hcal noise map..."
-#exec_cmd "k4run FCC-scripts/noise_map_theta.py --detector $xmldir/$xmlfileFullDet.xml --hcal" "log/createNoiseMapEcalHcal.log"
+echo "Creating the ecal endcap noise histograms..."
+exec_cmd "python -u $scriptdir/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "log/createNoiseHistsECalEndcap.log"
 
-#echo "Noise maps created. To compare to a previous map to check if they are identical or not, you can use ../FCC-scripts/compareMaps.py"
+echo "Creating the ecal noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale" "log/createNoiseMapEcal.log"
+
+echo "Creating the ecal+hcal noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale hcalb hcale" "log/createNoiseMapEcalHcal.log"
+
+echo "Noise maps created. To compare to a previous map to check if they are identical or not, you can use utils/compareMaps.py or the compareMaps executable"

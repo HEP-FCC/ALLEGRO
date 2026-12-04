@@ -8,27 +8,57 @@ initialize FCCSW environment
 
 ```source /cvmfs/sw-nightlies.hsf.org/key4hep/setup.sh```
 
-### Step 2
+### Step 2 (optional)
 
-run capacitance script for calculating capacitance maps
+extract the numbers of the geometry used in the calculation (dimensions, segmentation, length of the layers along the
+electrode) from a dry run of the simulation and from the compact file of the ECAL barrel
 
-```python create_capacitance_file_theta_update2025.py```
+```
+mkdir -p log
+ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml --runType run > log/dryRunForNoise.log 2>&1
+python getECalBarrelNumbersForNoise.py --log log/dryRunForNoise.log --output ecalBarrelNumbersForNoise.json
+```
+
+Without this step, the capacitance script uses the numbers of ALLEGRO_o1_v03 written in it.
 
 ### Step 3
 
-run capacitance-to-noise conversion script for getting noise maps
+run capacitance script for calculating capacitance maps
 
-```python create_noise_file_chargePreAmp_theta_update2025.py```
+```python create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json```
 
-Now you should have the new noise maps and supporting plots in a newly created directory
+(or without `--geometry` to use the numbers written in the script)
+
+The output is `capacitances_perSource_ecalbarrel.root`, with the capacitances between the signal
+pads and the shields, between the signal pads and the absorbers (detector), and of the signal traces, for each layer
+as a function of theta. The noise corresponds to the simulated detector: the lengths of the layers and the thickness of
+the PCB are those of the geometry (if the thicknesses of the layers of the PCB in the script give a different total,
+they are scaled to it, with a warning). The capacitances per length of the shields and of the signal traces are
+measured values (see the comments in the script).
 
 ### Step 4
+
+run capacitance-to-noise conversion script for getting noise maps
+
+```python create_noise_file_ecalbarrel.py```
+
+The noise in electrons is obtained from the total capacitance (shields + detector + traces) with a fit of the
+simulated ENC vs capacitance of the GETROC (ex-CALOROC) preamplifier of the Omega lab, and converted to MeV with the
+sampling fractions written in the script (`SFfcc`).
+The output is `noise_capa_ecalbarrel/elecNoise_ecalbarrel.root`, with the noise of each layer vs theta in the
+histograms `h_elecNoise_fcc_<layer>` read by the reconstruction (and the contributions of each capacitance), and
+supporting plots in the same directory.
+
+### Step 5
 
 create the noise map
 
 ```k4run noise_map.py --detector FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml --subdetectors ecalb```
 
 The output is `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged.root`.
+
+The script `createNoiseMaps.sh` runs all the steps of the barrel and of the endcap, and creates the noise maps of the
+ECAL and of ECAL+HCAL.
 
 
 ## Endcap
@@ -48,7 +78,7 @@ Currently this is done by executing
 
 The "simple" in the filename reflects the fact that this is a very basic implementation and considers only the distance from the readout cell to the back of the detector, not the distance of the actual path a trace might take when the readout board lyout is done.
 
-The output is `endcap_capacitances.root`.
+The output is `capacitances_ecalendcap.root`.
 
 ### Step 3
 
