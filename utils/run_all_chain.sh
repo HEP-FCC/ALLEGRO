@@ -37,6 +37,10 @@ doStudySFvsETheta=0
 # create map of cell noise for topoclustering and noise tools
 # note: needs sampling fractions
 doNoiseMaps=0
+# sampling fractions used for the noise of the ECAL barrel: empty for those of the reconstruction of the detector in
+# FCC-config (needed e.g. for a geometry whose sampling fractions are not in FCC-config, like LKr/W), otherwise a json
+# file, e.g. noiseSamplingFractions=$runname/sampling/SF.json
+noiseSamplingFractions=
 # calculate up/downstream corrections
 doUpDownStreamCorrections=0
 # generate events with up/downstream corrections applied to study resolution post-correction
@@ -246,18 +250,19 @@ if (( $doNoiseMaps > 0 )); then
     mkdir -p $runname/data
     exec_cmd "cd $runname/data" /dev/null
 
-    # GM TODO REPLACE WITH ALLEGRO SCRIPTS
-    # echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
-    # exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "log/dryRunForNoise.log"
-    #echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
-    #exec_cmd "python -u ../FCC-scripts/getECalBarrelNumbersForNoise.py" "log/getECalBarrelNumbersForNoise.log"
-    #echo "Creating the ecal barrel capacitance histograms..."
-    #exec_cmd "python -u ../FCC-scripts/create_capacitance_file_theta.py" "log/createCapacitanceECalBarrel.log"
-    #echo "Creating the ecal barrel noise histograms..."
-    #exec_cmd "python -u ../FCC-scripts/create_noise_file_chargePreAmp_theta.py" "log/createNoiseHistsECalBarrel.log"
-
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py" "../../log/createNoiseMaps.log"
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py" "../../log/createNoiseMaps.log" "append"
+    # the capacitances and the noise of the ECAL barrel are calculated for the simulated geometry, whose numbers are
+    # extracted from a dry run of the simulation and from the compact file of the ECAL barrel
+    echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
+    exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "../../log/dryRunForNoise.log"
+    echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/getECalBarrelNumbersForNoise.py --log ../../log/dryRunForNoise.log --xml $K4GEO/$xmldir/$xmlfileECal.xml --output ecalBarrelNumbersForNoise.json" "../../log/createNoiseMaps.log"
+    echo "Creating the ecal barrel capacitance and noise histograms..."
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "../../log/createNoiseMaps.log" "append"
+    noiseSFOption=
+    if [ -n "$noiseSamplingFractions" ]; then
+        noiseSFOption="--sampling-fractions $rundir/$noiseSamplingFractions"
+    fi
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json $noiseSFOption" "../../log/createNoiseMaps.log" "append"
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
 
