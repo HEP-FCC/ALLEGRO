@@ -32,7 +32,8 @@ exec_cmd() {
 }
 
 # Create noise maps for digitisation and topoclustering
-# The ecal barrel noise needs the sampling fractions (SFfcc in create_noise_file_ecalbarrel.py)
+# The ecal barrel noise needs the sampling fractions: by default those of the reconstruction of the detector in
+# FCC-config ($FCCCONFIG), or from a json file given with --sampling-fractions (e.g. SF.json of the sampling fractions)
 #
 mkdir -p log
 echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
@@ -45,7 +46,7 @@ echo "Creating the ecal barrel capacitance histograms..."
 exec_cmd "python -u $scriptdir/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "log/createCapacitanceECalBarrel.log"
 
 echo "Creating the ecal barrel noise histograms..."
-exec_cmd "python -u $scriptdir/create_noise_file_ecalbarrel.py" "log/createNoiseHistsECalBarrel.log"
+exec_cmd "python -u $scriptdir/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "log/createNoiseHistsECalBarrel.log"
 
 echo "Creating the ecal endcap capacitance histograms..."
 exec_cmd "python -u $scriptdir/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "log/createCapacitanceECalEndcap.log"

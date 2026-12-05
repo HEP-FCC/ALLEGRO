@@ -30,6 +30,7 @@
 from ROOT import TH1F, TF1, TF2, TCanvas, TLegend, TFile, gStyle, gROOT
 from math import ceil, sin, cos, log, tan, pi, sqrt, asin, degrees
 import argparse
+import sys
 import json
 import os
 
@@ -135,6 +136,7 @@ offset_theta = 0.5902785  # offset_theta
 stripLayer = 1  # layer containing the strips (the position of the mergedCells_Theta vector containing "1"
 theta_merging = 4  # in mergedCells_Theta, all other positions should be filled with 4
 module_merging = 2  # in mergedModules, all elements should be equal to 2
+active_material = "LAr"  # active material of the calorimeter (LAr or LKr)
 
 # Numbers of the current geometry, extracted with getECalBarrelNumbersForNoise.py
 if args.geometry:
@@ -154,6 +156,7 @@ if args.geometry:
     stripLayer = geometry["stripLayer"]
     theta_merging = geometry["theta_merging"]
     module_merging = geometry["module_merging"]
+    active_material = geometry.get("active_material", active_material)
 
 angle = electrode_inclination_deg / 180. * pi  # inclination angle in radians
 numLayers = len(readoutLayerParallelLengths)  # Number of longitudinal layers
@@ -182,6 +185,7 @@ if verbose:
     print("  strip layer =", stripLayer)
     print("  merged cells in theta =", nMergedThetaCells)
     print("  merged modules =", nMergedModules)
+    print("  active material =", active_material)
     print()
 
 # PCB: traces
@@ -249,7 +253,15 @@ traceOffset = 6.0
 # for the shield, the extra factor 2 (two signal pad / shield capa) is already accounted for in capa_per_mm
 nmultShield = 1
 # dielectric constants
-epsilonRLAr = 1.5  # LAr at 88 K
+# relative dielectric constant of the active material:
+# - LAr: 1.5 at 88 K, the value used so far (measurements of the liquefied noble gases: R. L. Amey and R. H. Cole,
+#   J. Chem. Phys. 40 (1964) 146)
+# - LKr: 1.7, as used for the NA48 liquid krypton calorimeter (footnote on the properties of liquid krypton in
+#   NA48 collaboration, "Space charge in ionization detectors and the NA48 calorimeter", arXiv:hep-ex/9909025)
+epsilonRMedium = {"LAr": 1.5, "LKr": 1.7}
+if active_material not in epsilonRMedium:
+    sys.exit(f"ERROR: unknown active material {active_material}: dielectric constant not known (known: {list(epsilonRMedium)})")
+epsilonRActive = epsilonRMedium[active_material]
 epsilon0 = 8.854 / 1000.  # pF/mm
 
 
@@ -272,6 +284,7 @@ if verbose:
             print(f"    layer {i}: the {tracesPerLayer[i]} trace(s) run below only {min(tracesPerLayer[i], nCells)} of the "
                   f"{nCells} cells corresponding to one cell of the other layers, not below all of them"
                   + (": their shield capacitance is neglected (capa_per_mm = 0)" if capa_per_mm[i] == 0 else ""))
+    print("  relative dielectric constant of the active material (%s) = %.2f" % (active_material, epsilonRActive))
     print("  capacitance per length of a signal trace = %f pF/mm" % stripLineCapaDensity)
     print("  offset of the signal traces = %f mm (they start inside their cell, at this distance from its outer edge)"
           % traceOffset)
@@ -433,7 +446,7 @@ for i in range(0, len(readoutLayerParallelLengths)):
             print("LAr gap size (perpendicular) + hhv + t: %f mm" % distance)
         # the signal pad and the absorber are separated by the LAr gap and by the dielectric between HV plate and signal pad (hhv):
         # two capacitors in series. Factor 2 is because there are 2 LAr gaps for each cell
-        capacitanceDetector = nMergedModules[i] * nMergedThetaCells[i] * 2 * epsilon0 * epsilonRLAr * epsilonR * area / ((distance - hhv) * epsilonR + hhv * epsilonRLAr)
+        capacitanceDetector = nMergedModules[i] * nMergedThetaCells[i] * 2 * epsilon0 * epsilonRActive * epsilonR * area / ((distance - hhv) * epsilonR + hhv * epsilonRActive)
         hCapDetector[i].SetBinContent(index + 1, capacitanceDetector)
         if capacitanceDetector > capa_det_max:
             capa_det_max = capacitanceDetector

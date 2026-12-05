@@ -40,11 +40,16 @@ measured values (see the comments in the script).
 
 run capacitance-to-noise conversion script for getting noise maps
 
-```python create_noise_file_ecalbarrel.py```
+```python create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json [--sampling-fractions SF.json]```
 
 The noise in electrons is obtained from the total capacitance (shields + detector + traces) with a fit of the
-simulated ENC vs capacitance of the GETROC (ex-CALOROC) preamplifier of the Omega lab, and converted to MeV with the
-sampling fractions written in the script (`SFfcc`).
+ENC vs capacitance of the GETROC (ex-CALOROC) preamplifier of the Omega lab, and converted to MeV with the constants of
+the active material (energy per electron-ion pair and recombination, for LAr or LKr, from `--geometry`; default LAr)
+and with the sampling fractions of the layers. These are by default those of the reconstruction of the detector in
+FCC-config (`$FCCCONFIG/FullSim/ALLEGRO/<detector>/run_digi_reco.py`, or the common script that it uses), so that the
+noise corresponds to the calibration of the cells in the reconstruction; other ones (e.g. for LKr/W, for which
+FCC-config has only commented-out values) can be given with `--sampling-fractions` (json file with a list `SF`, as the
+`SF.json` of the sampling fraction calibration). For LKr, the ENC of the preamplifier for LAr is used, with a warning.
 The output is `noise_capa_ecalbarrel/elecNoise_ecalbarrel.root`, with the noise of each layer vs theta in the
 histograms `h_elecNoise_fcc_<layer>` read by the reconstruction (and the contributions of each capacitance), and
 supporting plots in the same directory.

@@ -46,15 +46,34 @@ parameters_to_read = ["ecal_active_rmin_mm",
                       "electrode_inclination_deg",
                       "Nplanes",
                       "readoutLayerParallelLengths",
-                      "total_electrode_length_mm"]
+                      "total_electrode_length_mm",
+                      "active_material",
+                      "detector"]
 
 # Detector geometry: from the log file of the simulation
 print("Reading geometry parameters from", sim_log_path)
+active_elements = False
 with open(sim_log_path, 'r') as file:
     for line in file:
+        # the first xml file processed is the compact file of the detector (e.g. ALLEGRO_o1_v03.xml): its name is the
+        # name of the detector, used to find its reconstruction in FCC-config (sampling fractions)
+        if "Processing XML file:" in line and "detector" not in extracted_numbers:
+            match = re.search(r'Processing XML file:\s*(?:file:)?(\S+\.xml)', line)
+            if match:
+                extracted_numbers["compact_file"] = match.group(1)
+                extracted_numbers["detector"] = os.path.splitext(os.path.basename(match.group(1)))[0]
+
         # name of the detector constructor in the log (older versions: createECalBarrelInclined)
         if not ("ECalBarrel_NobleLiquid_InclinedTrapezoids" in line or "createECalBarrelInclined" in line):
             continue
+
+        # active material (LAr, LKr): the first "material =" line after "Active elements:"
+        if "Active elements:" in line:
+            active_elements = True
+        elif active_elements and "material =" in line and "active_material" not in extracted_numbers:
+            match = re.search(r'material =\s*(\S+)', line)
+            if match:
+                extracted_numbers["active_material"] = match.group(1)
 
         # Use regex to match the numbers in each relevant line
         if "ECAL calorimeter volume rmin (cm)" in line:
