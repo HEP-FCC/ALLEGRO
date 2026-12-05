@@ -18,8 +18,8 @@ echo "#############################"
 echo "# Creating capacitance file #"
 echo "#############################"
 echo
-python $ALLEGRO/noise_maps/create_capacitance_file_theta_update2025.py || exit 1
-outFile=capacitances_perSource_ecalBarrelFCCee_theta_update2025.root
+python $ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py || exit 1
+outFile=capacitances_perSource_ecalbarrel.root
 if [ ! -f $outFile ]; then
     echo "Output file missing"
     exit -1
@@ -31,8 +31,8 @@ echo "#############################"
 echo "# Creating noise histograms #"
 echo "#############################"
 echo
-python $ALLEGRO/noise_maps/create_noise_file_chargePreAmp_theta_update2025.py || exit 1
-outFile=noise_capa_ecalbarrel/elecNoise_ecalBarrelFCCee_theta.root
+python $ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py || exit 1
+outFile=noise_capa_ecalbarrel/elecNoise_ecalbarrel.root
 if [ ! -f $outFile ]; then
     echo "Output file missing"
     exit -1
@@ -44,6 +44,7 @@ echo "#############################"
 echo "# Comparing new noise histograms to reference. If the test fails, you might need to update the reference"
 echo "#############################"
 echo
+# reference: the file used by the reconstruction, with the name it has on the FCCSW web site
 refFile=elecNoise_ecalBarrelFCCee_theta.root
 if [ ! -f $refFile ]; then
     wget -nv https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03/$refFile
