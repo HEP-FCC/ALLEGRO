@@ -271,11 +271,17 @@ for idx in range(numLayers):
     trace_length.append(sum(readoutLayerParallelLengths[idx + 1:]) + traceOffset)
 
 if verbose:
-    print('Readout parallel lengths: ', readoutLayerParallelLengths)
-    print("Real radial separation: ", real_radial_separation)
-    print("Real radial depth: ", real_radial_depth)
-    print("inclinations_wrt_radial_dir_at_middleRadialDepth: ", [degrees(inclinations) for inclinations in inclinations_wrt_radial_dir_at_middleRadialDepth])
-    print("Signal trace length per layer: ", trace_length)
+    # layers numbered from 0, as in the cell IDs
+    print("Layers (lengths along the electrode, radii, inclination of the electrode w.r.t. the radial direction at the")
+    print("middle of the layer, signal traces):")
+    print("  layer   length   r inner   r outer   radial depth   inclination   trace length   traces below")
+    print("           [mm]      [mm]      [mm]        [mm]          [deg]          [mm]          the cell")
+    for i in range(numLayers):
+        print("  %5d  %7.2f  %8.1f  %8.1f     %7.2f        %6.2f        %7.2f        %5d"
+              % (i, readoutLayerParallelLengths[i], real_radial_separation[i], real_radial_separation[i + 1],
+                 real_radial_depth[i], degrees(inclinations_wrt_radial_dir_at_middleRadialDepth[i]), trace_length[i],
+                 tracesPerLayer[i]))
+    print()
 
 ## plots
 cImpedance = TCanvas("cImpedance", "", 600, 800)
@@ -348,9 +354,8 @@ legend.SetHeader("Longitudinal layers")
 legend.SetNColumns(4)
 capa_shield_max = 0
 capa_det_max = 0
+summary90 = []  # numbers at theta = 90 degrees, printed after the loop
 for i in range(0, len(readoutLayerParallelLengths)):
-    if verbose:
-        print("--------------")
     for index in range(0, numTheta):
         theta = minTheta + index * deltaTheta
         thetaNext = minTheta + (index + 1) * deltaTheta
@@ -395,17 +400,16 @@ for i in range(0, len(readoutLayerParallelLengths)):
         distance = (2 * pi * (real_radial_separation[i+1] + real_radial_separation[i]) / 2. / Nplanes * cos (inclinations_wrt_radial_dir_at_middleRadialDepth[i]) - pcbThickness - passiveThickness) / 2. # divided by two because two lar gap per cell
         distance += hhv  # the capa is between signal plate and absorber --> need to add distance between HV plate and signal pad
         distance += t  # the capa is between signal plate and absorber --> need to add distance between HV plate and signal pad
-        if verbose and abs(theta - pi / 2.) < 1e-4:
-            print("LAr gap size (perpendicular) + hhv + t: %f mm" % distance)
+        if abs(theta - pi / 2.) < 1e-4:
+            gap90 = distance
         # the signal pad and the absorber are separated by the LAr gap and by the dielectric between HV plate and signal pad (hhv):
         # two capacitors in series. Factor 2 is because there are 2 LAr gaps for each cell
         capacitanceDetector = nMergedModules[i] * nMergedThetaCells[i] * 2 * epsilon0 * epsilonRActive * epsilonR * area / ((distance - hhv) * epsilonR + hhv * epsilonRActive)
         hCapDetector[i].SetBinContent(index + 1, capacitanceDetector)
         if capacitanceDetector > capa_det_max:
             capa_det_max = capacitanceDetector
-        if verbose and abs(theta - pi / 2.) < 1e-4:
-            print("layer %d" % (i + 1), "theta=%f" % theta, ": capacitanceTrace: %.0f pF," % capacitanceTrace, "capacitanceShield: %.0f pF," % capacitanceShield, "capacitanceDetector: %.0f pF," % capacitanceDetector, "total/2: %.0f pF" % ((capacitanceTrace + capacitanceShield + capacitanceDetector)/2.))
-            # , "distance %.1f mm" %distance
+        if abs(theta - pi / 2.) < 1e-4:
+            summary90.append((i, gap90, capacitanceTrace, capacitanceShield, capacitanceDetector))
 
     # Draw
     cTrace.cd()
@@ -424,6 +428,17 @@ for i in range(0, len(readoutLayerParallelLengths)):
         hCapDetector[i].Draw()
     else:
         hCapDetector[i].Draw("same")
+
+if verbose:
+    print("Capacitances of the cells at theta = 90 degrees (gap: LAr gap perpendicular to the electrode + hhv + t; per")
+    print("electrode: total divided by the number of merged modules):")
+    print("  layer    gap     C trace   C shield   C detector   C total   C per electrode")
+    print("           [mm]     [pF]       [pF]        [pF]        [pF]          [pF]")
+    for i, gap, ctrace, cshield, cdetector in summary90:
+        ctotal = ctrace + cshield + cdetector
+        print("  %5d  %6.3f   %7.1f    %7.1f     %7.1f    %7.1f       %7.1f"
+              % (i, gap, ctrace, cshield, cdetector, ctotal, ctotal / nMergedModules[i]))
+    print()
 
 maximum = capa_shield_max
 
