@@ -34,90 +34,27 @@ import sys
 import json
 import os
 
+## style settings
 gROOT.SetBatch(True)
-
 gStyle.SetPadTickY(1)
+gStyle.SetOptStat(0)
 
-debug = False
-verbose = True
-
+## CLI
 parser = argparse.ArgumentParser(description="Calculate the capacitances of the cells of the ECAL barrel vs theta")
 parser.add_argument("--geometry", help="json file with the geometry numbers (from getECalBarrelNumbersForNoise.py)")
+parser.add_argument("--verbose", action=argparse.BooleanOptionalAction, default=True,
+                    help="print the inputs of the calculation and the capacitances at theta = 90 degrees (default: on)")
+parser.add_argument("--debug", action="store_true", help="print also the numbers of each theta bin")
 args = parser.parse_args()
+debug = args.debug
+verbose = args.verbose
+
+## settings
 
 # output file
 filename = "capacitances_perSource_ecalbarrel.root"
 
-# TODO: CHECK FOLLOWING COMMENT...
-# the strip layer requires special care as it is separated in several cells and that the shield run beneath the etch: cell 2 signal pad top capa: 0.68 + 0.20 = 0.88, cell 2 signal pad bot: 0.56 + 0.21 = 0.77, cell 3: 0.34 + 2.4 = 2.74, cell 4: 1 + 0.25 = 1.25, cell 5: 1.85 + 0.28 = 2.13
-
-# Dimensions
-# ALLEGRO v03, projective cell corners in phi, LAr gap size adjusted to obtain 1536 modules
-# Number of modules read from detector metadata and used in readout class: 1536
-# Number of layers read from detector metadata and used in readout class: 11
-# createECalBarrelInclined   DEBUG  Total electrode length from calorimeter xml description (cm): 57.3937
-# createECalBarrelInclined   INFO   ECAL cryostat: front: rmin (cm) = 214.9 rmax (cm) = 216.28 dz (cm) = 310
-# createECalBarrelInclined   INFO   ECAL cryostat: back: rmin (cm) = 261.83 rmax (cm) = 272.1 dz (cm) = 310
-# createECalBarrelInclined   INFO   ECAL cryostat: side: rmin (cm) = 216.28 rmax (cm) = 261.83 dz (cm) = 3.38
-# createECalBarrelInclined   INFO   ECAL services: front: rmin (cm) = 216.28 rmax (cm) = 216.98 dz (cm) = 306.62
-# createECalBarrelInclined   INFO   ECAL services: back: rmin (cm) = 258.13 rmax (cm) = 261.83 dz (cm) = 306.62
-# createECalBarrelInclined   INFO   ECAL bath: material = LAr rmin (cm) =  216.98 rmax (cm) = 258.13
-# createECalBarrelInclined   INFO   ECAL calorimeter volume rmin (cm) =  217.28 rmax (cm) = 257.83
-# createECalBarrelInclined   INFO   ECAL thickness of calorimeter (cm) = 40.55
-# createECalBarrelInclined   INFO   ECAL thickness in front of calorimeter (between cryostat front and calorimeter) (cm) = 1
-# createECalBarrelInclined   INFO   ECAL thickness behind calorimeter (between calorimeter and cryostat back) (cm) = 4
-# createECalBarrelInclined   INFO   Passive elements:
-# createECalBarrelInclined   INFO      material in inner part of absorber (except 1st layer) = Lead
-# createECalBarrelInclined   INFO      material in inner part of absorber (1st layer) = LAr
-# createECalBarrelInclined   INFO      material in outer part of absorber = lArCaloSteel
-# createECalBarrelInclined   INFO      material in between = lArCaloGlue
-# createECalBarrelInclined   INFO      thickness of inner part  at inner radius (cm) =  0.18
-# createECalBarrelInclined   INFO      thickness of inner part at outer radius (cm) =  0.18
-# createECalBarrelInclined   INFO      thickness of outer part (cm) =  0.01
-# createECalBarrelInclined   INFO      thickness of middle part (cm) =  0.01
-# createECalBarrelInclined   INFO      total thickness of absorber (cm) =  0.2
-# createECalBarrelInclined   INFO   Electrodes:
-# createECalBarrelInclined   INFO      rotation angle (radians) = 0.875806 , (degrees) = 50.18
-# createECalBarrelInclined   INFO      number of planes (calculated) = 1536 , azim. angle difference =  0.00409062
-# createECalBarrelInclined   INFO      distance at inner radius (cm) = 0.888809
-# createECalBarrelInclined   INFO      distance at outer radius (cm) = 1.05468
-# createECalBarrelInclined   INFO      readout material = PCB
-# createECalBarrelInclined   INFO      thickness of readout planes (cm) =  0.12
-# createECalBarrelInclined   INFO      number of layers = 11
-# createECalBarrelInclined   INFO      total length from Rmin, Rmax and angle (cm) =  57.3937
-# createECalBarrelInclined   INFO      predicted layer radii:
-# createECalBarrelInclined   INFO         layer 0 (cm) = 217.28 - 218.783
-# createECalBarrelInclined   INFO         layer 1 (cm) = 218.783 - 221.889
-# createECalBarrelInclined   INFO         layer 2 (cm) = 221.889 - 225.147
-# createECalBarrelInclined   INFO         layer 3 (cm) = 225.147 - 228.561
-# createECalBarrelInclined   INFO         layer 4 (cm) = 228.561 - 232.152
-# createECalBarrelInclined   INFO         layer 5 (cm) = 232.152 - 235.914
-# createECalBarrelInclined   INFO         layer 6 (cm) = 235.914 - 239.868
-# createECalBarrelInclined   INFO         layer 7 (cm) = 239.868 - 244.019
-# createECalBarrelInclined   INFO         layer 8 (cm) = 244.019 - 248.391
-# createECalBarrelInclined   INFO         layer 9 (cm) = 248.391 - 252.986
-# createECalBarrelInclined   INFO         layer 10 (cm) = 252.986 - 257.83
-# createECalBarrelInclined   DEBUG  passiveInnerThickness:
-# createECalBarrelInclined   DEBUG     layer 0 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 1 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 2 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 3 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 4 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 5 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 6 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 7 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 8 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 9 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 10 = 0.18 cm
-# createECalBarrelInclined   DEBUG     layer 11 = 0.18 cm
-# createECalBarrelInclined   INFO   Active elements:
-# createECalBarrelInclined   INFO      material = LAr
-# createECalBarrelInclined   INFO      thickness at inner radius (cm) = 0.249173
-# createECalBarrelInclined   INFO      thickness at outer radius (cm) = 0.484647
-# createECalBarrelInclined   INFO      thickness relative increase from inner to outer radius = 94.502 %.
-# createECalBarrelInclined   INFO      active passive initial overlap (before subtraction) (cm) = 0.1 = 50 %
-
-# Detector
+# Detector - default values, possibly overridden by values in json file passed as argument
 ecal_active_rmin_mm = 2172.8  # ECAL calorimeter volume rmin (cm) * 10 -> mm
 Nplanes = 1536  # Number of modules
 electrode_inclination_deg = 50.18  # rotation angle (degrees)
@@ -125,11 +62,7 @@ absorber_thickness_mm = 2.0  # total thickness of absorber (cm) * 10 -> mm
 ecal_active_thickness_mm = 405.5  # ECAL thickness of calorimeter (cm) * 10 -> mm [IN PRINCIPLE NOT NEEDED]
 pcb_thickness_mm = 1.2  # thickness of readout planes (cm) * 10 -> mm
 
-# Segmentation (ECalBarrel_thetamodulemerged.xml)
-total_electrode_length_mm = 573.9372  # Total electrode length from calorimeter xml description (cm) * 10 -> mm (equal to sum of readoutLayerParallelLengths) [IN PRINCIPLE NOT NEEDED]
-# careful, this is not really the radial spacing, it is, after dilution, the spacing in the parallel direction --> radial depth spacing will not be constant
-# readoutLayerRadialLengths = [1.65, 3.36, 3.46, 3.56, 3.68, 3.79, 3.92, 4.05, 4.20, 4.35, 4.52]
-# numLayers = len(readoutLayerRadialLengths)  # Number of longitudinal layers
+# Segmentation (ECalBarrel_thetamodulemerged.xml) - default values, possibly overridden by values in json file passed as argument
 readoutLayerParallelLengths = [23.3596, 47.5685, 48.9843, 50.4000, 52.0989, 53.6562, 55.4966, 57.3371, 59.4607, 61.5843, 63.9910]  # length of each layer along the electrode direction
 grid_size_theta = 0.00245436925  # grid_size_theta
 offset_theta = 0.5902785  # offset_theta
@@ -149,7 +82,6 @@ if args.geometry:
     absorber_thickness_mm = geometry["absorber_thickness_mm"]
     ecal_active_thickness_mm = geometry["ecal_active_thickness_mm"]
     pcb_thickness_mm = geometry["pcb_thickness_mm"]
-    total_electrode_length_mm = geometry["total_electrode_length_mm"]
     readoutLayerParallelLengths = geometry["readoutLayerParallelLengths"]
     grid_size_theta = geometry["grid_size_theta"]
     offset_theta = geometry["offset_theta"]
@@ -160,6 +92,7 @@ if args.geometry:
 
 angle = electrode_inclination_deg / 180. * pi  # inclination angle in radians
 numLayers = len(readoutLayerParallelLengths)  # Number of longitudinal layers
+total_electrode_length_mm = sum(readoutLayerParallelLengths)  # length of the electrode: sum of those of the layers
 minTheta = offset_theta - grid_size_theta / 2.  # min theta of calorimeter: offset_theta - grid_size_theta/2
 maxTheta = pi - minTheta  # max theta
 numTheta = int(ceil((maxTheta - minTheta) / grid_size_theta))  # number of cells in theta
@@ -179,7 +112,7 @@ if verbose:
     print("  thickness of the PCB = %f mm" % pcb_thickness_mm)
     print("  number of layers =", numLayers)
     print("  lengths of the layers along the electrode (mm) =", [round(length, 4) for length in readoutLayerParallelLengths])
-    print("  total length of the electrode (inclinedTotal) = %f mm" % total_electrode_length_mm)
+    print("  total length of the electrode = %f mm" % total_electrode_length_mm)
     print("  theta: grid size = %f, offset = %f -> minTheta = %f, maxTheta = %f, numTheta = %d"
           % (grid_size_theta, offset_theta, minTheta, maxTheta, numTheta))
     print("  strip layer =", stripLayer)
@@ -198,6 +131,27 @@ for i in range(stripLayer+1, numLayers):
     tracesPerLayer[i] += theta_merging - 1
 
 # PCB: dimensions [mm] (CERN PCBv2; the previous ones were mainly from the Paris PCBv3)
+# distance between HV plate and signal pad (HHV)
+# distance from signal trace to shield (HS) - from impedance vs. trace width vs. distance to ground layer 2D plot (Z = 50 Ohm)
+# trace thickness (T), all copper layers except the shield - min value
+# shield thickness (TSH)
+# trace width (W) - min value
+# shield width (WS)
+# distance from shield to pad (HM)
+# http://www.analog.com/media/en/training-seminars/design-handbooks/Basic-Linear-Design/Chapter12.pdf, page 40
+#  -- HV ---------------  t     (Cu)
+#     dielectric          hhv   0.1 mm
+#  -- signal pad -------  t                     side 1
+#     dielectric          hm    0.3 mm
+#  -- shield -----------  tsh   0.0175 mm
+#     dielectric          hs    0.15 mm
+#  -- traces -----------  t                     (in the middle, width w)
+#     dielectric          hs
+#  -- shield -----------  tsh                   (strips, width ws)
+#     dielectric          hm
+#  -- signal pad -------  t                     side 2
+#     dielectric          hhv
+#  -- HV ---------------  t
 hhv = 0.1
 hs = 0.15
 t = 0.035
@@ -221,15 +175,13 @@ if abs(pcbThickness - pcb_thickness_mm) > 1e-6:
     pcbThickness = 5 * t + 2 * tsh + 2 * hhv + 2 * hs + 2 * hm
 
 # constants:
-# distance from signal trace to shield (HS) - from impedance vs. trace width vs. distance to ground layer 2D plot (Z = 50 Ohm)
-# trace width (W) - min value
-# trace thickness (T) - min value
-# distance from shield to the edge of PCB
-# http://www.analog.com/media/en/training-seminars/design-handbooks/Basic-Linear-Design/Chapter12.pdf, page 40
+#
 # signal trace
 epsilonR = 4.8  # PCB (CERN PCBs)
+#
 # conversion factor: 1 inch = 25.4 mm
 inch2mm = 25.4
+#
 # capa per length of the shields (pF/mm), measured on PCBv2 (T3 cell 14) for one side of the electrode, multiplied by
 # two because each electrode has two signal-pad-plus-shield layers, one on each side (facing the two LAr gaps); the two
 # merged electrodes of a cell are counted by nMergedModules (before: 0.123 pF/mm from Maxwell simulations, also for one
@@ -238,20 +190,23 @@ inch2mm = 25.4
 # (to be decided: 1/4 of it for each strip, or all of it for the strip below which the line runs)
 capa_per_mm = [0.1149 * 2] * numLayers
 capa_per_mm[stripLayer] = 0
+#
 # capa per length of a signal trace (pF/mm), measured by Zuchen Huang on the latest prototype for the ALLEGRO paper
-# (fig. 14), to be confirmed
-# (before: 0.1868 pF/mm, measured on PCBv2, T3 cell 1)
+# (fig. 14)
 stripLineCapaDensity = 0.15
+# (before: 0.1868 pF/mm, measured on PCBv2, T3 cell 1)
 # stripLineCapaDensity = 0.1868
+#
 # The signal trace of a cell does not start exactly at the outer edge of its signal pad (the edge towards the back of
 # the electrode, where the signals are extracted), but inside the cell, about 6 mm from that edge (J. Pekkanen, PCBv2):
 # its length is the sum of the lengths of the layers behind the cell plus this offset (mm)
 traceOffset = 6.0
-
+#
 # multiplicative factors
 # for the trace: none, but the capacitance is multiplied by the number of merged modules (one trace per electrode)
 # for the shield, the extra factor 2 (two signal pad / shield capa) is already accounted for in capa_per_mm
 nmultShield = 1
+#
 # dielectric constants
 # relative dielectric constant of the active material:
 # - LAr: 1.5 at 88 K, the value used so far (measurements of the liquefied noble gases: R. L. Amey and R. H. Cole,
@@ -264,13 +219,11 @@ if active_material not in epsilonRMedium:
 epsilonRActive = epsilonRMedium[active_material]
 epsilon0 = 8.854 / 1000.  # pF/mm
 
-
-# BEGINNING OF THE CALCULATION
+## capacitance calculation
 rmin = ecal_active_rmin_mm
 activeTotal = ecal_active_thickness_mm
 passiveThickness = absorber_thickness_mm
 deltaTheta = grid_size_theta
-inclinedTotal = total_electrode_length_mm
 if verbose:
     print("Other inputs of the calculation (PCB, measured capacitances):")
     print("  thickness of the PCB from its layers (after the scaling, if any): %f mm" % pcbThickness)
@@ -297,7 +250,8 @@ inclinations_wrt_radial_dir_at_middleRadialDepth = []
 trace_length = []
 current_electrode_length = 0
 
-for idx in range(numLayers):  # first pass to get the real radial separation, inclination at the middle of the layer
+# first pass to get the real radial separation, inclination at the middle of the layer
+for idx in range(numLayers):
     # in the xml geo the layers are defined by their length parallel to the electrode
     # (constant radial depths would not give constant parallel lengths, and vice versa)
     parallel_length = readoutLayerParallelLengths[idx]
@@ -316,15 +270,14 @@ for idx in range(numLayers):  # first pass to get the real radial separation, in
 for idx in range(numLayers):
     trace_length.append(sum(readoutLayerParallelLengths[idx + 1:]) + traceOffset)
 
-print('Readout parallel lengths: ', readoutLayerParallelLengths)
-print("Real radial separation: ", real_radial_separation)
-print("Real radial depth: ", real_radial_depth)
-print("inclinations_wrt_radial_dir_at_middleRadialDepth: ", [degrees(inclinations) for inclinations in inclinations_wrt_radial_dir_at_middleRadialDepth])
-print("Signal trace length per layer: ", trace_length)
+if verbose:
+    print('Readout parallel lengths: ', readoutLayerParallelLengths)
+    print("Real radial separation: ", real_radial_separation)
+    print("Real radial depth: ", real_radial_depth)
+    print("inclinations_wrt_radial_dir_at_middleRadialDepth: ", [degrees(inclinations) for inclinations in inclinations_wrt_radial_dir_at_middleRadialDepth])
+    print("Signal trace length per layer: ", trace_length)
 
-
-gStyle.SetOptStat(0)
-
+## plots
 cImpedance = TCanvas("cImpedance", "", 600, 800)
 cImpedance.Divide(1, 2)
 cImpedance.cd(1)
@@ -353,6 +306,7 @@ for i in range(0, numLayers):
         line_color_number = 22
     if line_style_number == 8:
         line_style_number = 1
+
     # traces
     hCapTrace.append(TH1F())
     hCapTrace[i].SetBins(numTheta, minTheta, maxTheta)
@@ -361,6 +315,7 @@ for i in range(0, numLayers):
     hCapTrace[i].SetLineWidth(2)
     hCapTrace[i].SetTitle("Stripline capacitance; #theta; Capacitance [pF]")
     hCapTrace[i].SetName("hCapacitance_traces"+str(i))
+
     # shields
     hCapShield.append(TH1F())
     hCapShield[i].SetBins(numTheta, minTheta, maxTheta)
@@ -369,6 +324,7 @@ for i in range(0, numLayers):
     hCapShield[i].SetLineWidth(2)
     hCapShield[i].SetTitle("Signal pads - ground shields capacitance; #theta; Capacitance [pF]")
     hCapShield[i].SetName("hCapacitance_shields"+str(i))
+
     # area
     hCapDetector.append(TH1F())
     hCapDetector[i].SetBins(numTheta, minTheta, maxTheta)
@@ -393,7 +349,8 @@ legend.SetNColumns(4)
 capa_shield_max = 0
 capa_det_max = 0
 for i in range(0, len(readoutLayerParallelLengths)):
-    print("--------------")
+    if verbose:
+        print("--------------")
     for index in range(0, numTheta):
         theta = minTheta + index * deltaTheta
         thetaNext = minTheta + (index + 1) * deltaTheta
@@ -430,19 +387,15 @@ for i in range(0, len(readoutLayerParallelLengths)):
         hCapShield[i].SetBinContent(index + 1, capacitanceShield)
 
         # Detector area (C = epsilon*A/d)
-        # area = ( radius[i] * ( 1 / (tan(2. * atan(exp(- (index + 1) * deltaEta)))) -  1 / (tan(2. * atan(exp(- index * deltaEta))) ) )
-        #         + radius[i + 1] * ( 1 / (tan(2. * atan(exp(- (index + 1) * deltaEta)))) -  1 / (tan(2. * atan(exp(- index * deltaEta))) ) )
-        #         ) / 2. * (radius[i+1] - radius[i])
-        # distance = (radius[i+1] + radius[i]) / 2. * pi / Nplanes * cos (angle) - pcbThickness / 2. - passiveThickness / 2.
-
-        # Detector area (C = epsilon*A/d)
         area = abs(real_radial_separation[i] * (1 / tan(thetaNext) - 1 / tan(theta)) + real_radial_separation[i + 1] * (1 / tan(thetaNext) - 1 / tan(theta))
                  ) / 2. * (real_radial_separation[i+1] - real_radial_separation[i])
-        # get the cell size perpendicular to the plate direction from the cell size on the circle at given radius and the inclination w.r.t. radial dir, then remove the PCB and lead thickness (no need for any factor here because we are perpendicular to the PCB and lead plates) --> gives the LAr gap size perpendicular
+        # get the cell size perpendicular to the plate direction from the cell size on the circle at given radius
+        # and the inclination w.r.t. radial dir, then remove the PCB and lead thickness (no need for any factor
+        # here because we are perpendicular to the PCB and lead plates) --> gives the LAr gap size perpendicular
         distance = (2 * pi * (real_radial_separation[i+1] + real_radial_separation[i]) / 2. / Nplanes * cos (inclinations_wrt_radial_dir_at_middleRadialDepth[i]) - pcbThickness - passiveThickness) / 2. # divided by two because two lar gap per cell
         distance += hhv  # the capa is between signal plate and absorber --> need to add distance between HV plate and signal pad
         distance += t  # the capa is between signal plate and absorber --> need to add distance between HV plate and signal pad
-        if (abs(theta - pi / 2.) < 1e-4):
+        if verbose and abs(theta - pi / 2.) < 1e-4:
             print("LAr gap size (perpendicular) + hhv + t: %f mm" % distance)
         # the signal pad and the absorber are separated by the LAr gap and by the dielectric between HV plate and signal pad (hhv):
         # two capacitors in series. Factor 2 is because there are 2 LAr gaps for each cell
@@ -450,7 +403,7 @@ for i in range(0, len(readoutLayerParallelLengths)):
         hCapDetector[i].SetBinContent(index + 1, capacitanceDetector)
         if capacitanceDetector > capa_det_max:
             capa_det_max = capacitanceDetector
-        if (abs(theta - pi / 2.) < 1e-4):
+        if verbose and abs(theta - pi / 2.) < 1e-4:
             print("layer %d" % (i + 1), "theta=%f" % theta, ": capacitanceTrace: %.0f pF," % capacitanceTrace, "capacitanceShield: %.0f pF," % capacitanceShield, "capacitanceDetector: %.0f pF," % capacitanceDetector, "total/2: %.0f pF" % ((capacitanceTrace + capacitanceShield + capacitanceDetector)/2.))
             # , "distance %.1f mm" %distance
 
@@ -508,5 +461,3 @@ cDetector.Print("capa_detector.pdf")
 
 fImpedance.Write()
 fImpedance1D.Write()
-
-#closeInput = raw_input("Press ENTER to exit")
