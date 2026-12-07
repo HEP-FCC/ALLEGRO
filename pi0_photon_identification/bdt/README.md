@@ -32,6 +32,19 @@ training is reproducible. The models are written in `<outdir>/models`: `bdt-phot
 also contains information about the training (`trainingInfo`: command, input files, number of clusters, performance,
 versions of the software and git commit of this code). The plots are written in `<outdir>/plots`.
 
+To evaluate the photon ID on other reconstructed samples of photons and pi0s, independent of the training, with the
+score computed in the reconstruction (`run_digi_reco.py --runPhotonID`, i.e. `PhotonIDTool`, which adds the shape
+parameter `photonIDscore` to the collection `PhotonID<input clusters>`, e.g. `PhotonIDCalibratedEMBCaloClusters`):
+```
+python evaluate_BDT.py --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
+    --pi0 <reconstructed pi0s>.root --outdir evaluation
+```
+As in the training, the leading cluster of each event is used (selected with `--emin`, `--emax` on its raw energy). The
+script writes in `<outdir>/bdt-photonid-performance-<clusters>.json` the AUC, the score thresholds giving the photon
+efficiencies of `--efficiencies` (default 80, 90, 95%) with the corresponding pi0 efficiencies, and the photon and pi0
+efficiencies and the AUC in intervals of true energy (`--energyBins`, GeV); the plots (score, ROC curve, efficiencies
+and AUC vs energy) are in `<outdir>/plots`.
+
 To compare the inclusive BDT and the 5 BDTs in 0-20, 20-40, 40-60, 60-80, 80-100 GeV ranges:
 ```
 python compare.py
