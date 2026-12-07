@@ -36,7 +36,7 @@ To evaluate the photon ID on other reconstructed samples of photons and pi0s, in
 score computed in the reconstruction (`run_digi_reco.py --runPhotonID`, i.e. `PhotonIDTool`, which adds the shape
 parameter `photonIDscore` to the collection `PhotonID<input clusters>`, e.g. `PhotonIDCalibratedEMBCaloClusters`):
 ```
-python evaluate_BDT.py --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
+python evaluate_pid.py --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
     --pi0 <reconstructed pi0s>.root --outdir evaluation
 ```
 As in the training, the leading cluster of each event is used (selected with `--emin`, `--emax` on its raw energy). The
@@ -48,7 +48,7 @@ curve, efficiencies and AUC vs energy) are in `<outdir>/plots`.
 The same script evaluates TRAPPIST (`--method trappist`), on samples reconstructed with
 `--reconstructPi0s --runTRAPPIST`, e.g. the same as for the BDT, whose ROC curve can be drawn with that of TRAPPIST:
 ```
-python evaluate_BDT.py --method trappist --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
+python evaluate_pid.py --method trappist --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
     --pi0 <reconstructed pi0s>.root --outdir evaluation \
     --compare evaluation/bdt-photonid-performance-EMBCaloClusters.json
 ```

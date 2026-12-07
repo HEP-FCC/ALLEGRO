@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -------------------------------------------------------------------------------------------
 #
-# evaluate_BDT.py
+# evaluate_pid.py
 #
 # Performance of the photon ID (photon/pi0 discrimination) on reconstructed samples of photons and pi0s, with the
 # score computed in the reconstruction, by the BDT (--method bdt, default) or by TRAPPIST (--method trappist). The
@@ -34,9 +34,9 @@
 #   plots/<prefix>-eval-auc-vs-energy-<label>.pdf     AUC vs true energy
 #
 # usage:
-#   python evaluate_BDT.py --clusters EMBCaloClusters --gamma <reco photons>.root --pi0 <reco pi0s>.root \
+#   python evaluate_pid.py --clusters EMBCaloClusters --gamma <reco photons>.root --pi0 <reco pi0s>.root \
 #       --outdir evaluation
-#   python evaluate_BDT.py --method trappist --clusters EMBCaloClusters --gamma <reco photons>.root \
+#   python evaluate_pid.py --method trappist --clusters EMBCaloClusters --gamma <reco photons>.root \
 #       --pi0 <reco pi0s>.root --outdir evaluation --compare evaluation/bdt-photonid-performance-EMBCaloClusters.json
 #
 # The names of the shape parameters are read from the metadata of the files with getMetaData.sh (Key4hep).
