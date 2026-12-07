@@ -25,6 +25,8 @@
 #   nmultTrace = 2, not understood)
 # - shield capacitance: unchanged (2 x 0.1149 pF/mm, one signal-pad-plus-shield layer on each side of the
 #   electrode), comments clarified
+# - shield capacitance of the strips: the line of layer 0 runs below one of the theta_merging strips of a tower, and
+#   each strip gets the average, i.e. 1/theta_merging of its capacitance (as suggested by N. Morange)
 # - output files without "_theta_update2025" in their names
 
 from ROOT import TH1F, TF1, TF2, TCanvas, TLegend, TFile, gStyle, gROOT
@@ -186,10 +188,13 @@ inch2mm = 25.4
 # two because each electrode has two signal-pad-plus-shield layers, one on each side (facing the two LAr gaps); the two
 # merged electrodes of a cell are counted by nMergedModules (before: 0.123 pF/mm from Maxwell simulations, also for one
 # side, but not multiplied by two)
-# strips: the line of layer 0 runs below only one of the four strips of a tower; its capacitance is neglected for now
-# (to be decided: 1/4 of it for each strip, or all of it for the strip below which the line runs)
 capa_per_mm = [0.1149 * 2] * numLayers
-capa_per_mm[stripLayer] = 0
+#
+# fraction of the traces of the layers in front of a cell that run below it, on average: in the layers whose cells are
+# merged in theta like the towers, all of them; in the strip layer, where a tower has theta_merging strips, the line of
+# layer 0 runs below only one of them, and each strip gets the average, 1/theta_merging of its shield capacitance (as
+# suggested by N. Morange, instead of all of it for the strip below which the line runs and none for the others)
+shieldFraction = [nMergedThetaCells[i] / theta_merging for i in range(numLayers)]
 #
 # capa per length of a signal trace (pF/mm), measured by Zuchen Huang on the latest prototype for the ALLEGRO paper
 # (fig. 14)
@@ -235,8 +240,8 @@ if verbose:
         nCells = theta_merging // nMergedThetaCells[i]
         if nCells > 1 and tracesPerLayer[i] > 0:
             print(f"    layer {i}: the {tracesPerLayer[i]} trace(s) run below only {min(tracesPerLayer[i], nCells)} of the "
-                  f"{nCells} cells corresponding to one cell of the other layers, not below all of them"
-                  + (": their shield capacitance is neglected (capa_per_mm = 0)" if capa_per_mm[i] == 0 else ""))
+                  f"{nCells} cells corresponding to one cell of the other layers: each cell gets the average shield "
+                  f"capacitance (fraction {shieldFraction[i]:.2f})")
     print("  relative dielectric constant of the active material (%s) = %.2f" % (active_material, epsilonRActive))
     print("  capacitance per length of a signal trace = %f pF/mm" % stripLineCapaDensity)
     print("  offset of the signal traces = %f mm (they start inside their cell, at this distance from its outer edge)"
@@ -385,8 +390,8 @@ for i in range(0, len(readoutLayerParallelLengths)):
         # capacitanceShield = nmultShield * nMergedModules[i] * cellLength * tracesPerLayer[i] * 1 / inch2mm * 0.67 * (epsilonR + 1.41) / logMicrostrip
         # from measured capa per length (nmultShield = 1)
         # dont multiply by nMergedThetaCells:  the shield/pad capa is reasonably independent of the cell size and the fact that there is some merging
-        # done for theta cells is already taken into account by the tracesPerLayer
-        capacitanceShield = nmultShield * nMergedModules[i] * cellLength * tracesPerLayer[i] * capa_per_mm[i]
+        # done for theta cells is already taken into account by the tracesPerLayer (and by shieldFraction for the strips)
+        capacitanceShield = nmultShield * nMergedModules[i] * cellLength * tracesPerLayer[i] * capa_per_mm[i] * shieldFraction[i]
         if capacitanceShield > capa_shield_max:
             capa_shield_max = capacitanceShield
         hCapShield[i].SetBinContent(index + 1, capacitanceShield)
