@@ -39,7 +39,8 @@
 #   python evaluate_pid.py --method trappist --clusters EMBCaloClusters --gamma <reco photons>.root \
 #       --pi0 <reco pi0s>.root --outdir evaluation --compare evaluation/bdt-photonid-performance-EMBCaloClusters.json
 #
-# The names of the shape parameters are read from the metadata of the files with getMetaData.sh (Key4hep).
+# The names of the shape parameters are read from the metadata of the files with bdt/getMetaData.sh (Key4hep). The
+# script needs uproot, scikit-learn and matplotlib, e.g. the Python environment of bdt/ (see bdt/README.md).
 #
 # Author: Giovanni Marchiori (giovanni.marchiori@cern.ch)
 #
@@ -98,7 +99,7 @@ bins = np.array(sorted(args.energyBins))
 
 def read_metadata(filename, collection):
     """names of the shape parameters of a cluster collection, from the metadata of a file"""
-    output = subprocess.check_output([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'getMetaData.sh'),
+    output = subprocess.check_output([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bdt', 'getMetaData.sh'),
                                       filename, collection], shell=False)
     return [line.split()[1] for line in output.decode().splitlines() if len(line.split()) > 1]
 
