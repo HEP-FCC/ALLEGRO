@@ -40,10 +40,24 @@ python evaluate_BDT.py --clusters EMBCaloClusters --gamma <reconstructed photons
     --pi0 <reconstructed pi0s>.root --outdir evaluation
 ```
 As in the training, the leading cluster of each event is used (selected with `--emin`, `--emax` on its raw energy). The
-script writes in `<outdir>/bdt-photonid-performance-<clusters>.json` the AUC, the score thresholds giving the photon
-efficiencies of `--efficiencies` (default 80, 90, 95%) with the corresponding pi0 efficiencies, and the photon and pi0
-efficiencies and the AUC in intervals of true energy (`--energyBins`, GeV); the plots (score, ROC curve, efficiencies
-and AUC vs energy) are in `<outdir>/plots`.
+script writes in `<outdir>/bdt-photonid-performance-<clusters>.json` the AUC and the ROC curve, the score thresholds
+giving the photon efficiencies of `--efficiencies` (default 80, 90, 95%) with the corresponding pi0 efficiencies, and
+the photon and pi0 efficiencies and the AUC in intervals of true energy (`--energyBins`, GeV); the plots (score, ROC
+curve, efficiencies and AUC vs energy) are in `<outdir>/plots`.
+
+The same script evaluates TRAPPIST (`--method trappist`), on samples reconstructed with
+`--reconstructPi0s --runTRAPPIST`, e.g. the same as for the BDT, whose ROC curve can be drawn with that of TRAPPIST:
+```
+python evaluate_BDT.py --method trappist --clusters EMBCaloClusters --gamma <reconstructed photons>.root \
+    --pi0 <reconstructed pi0s>.root --outdir evaluation \
+    --compare evaluation/bdt-photonid-performance-EMBCaloClusters.json
+```
+TRAPPIST is applied only to the clusters not paired into resolved pi0s by `PairCaloClustersPi0`: its score
+(`ClusterTRAPPISTScore`, probability of a pi0) is read from `Unpaired<input clusters>WithScore`, and an event whose
+leading cluster is in `Paired<input clusters>` counts as a pi0 identified by the pairing. The results
+(`trappist-performance-<clusters>.json`, plots `trappist-eval-*`) are those of the chain pairing + TRAPPIST; the JSON
+file also gives the numbers of events whose leading cluster is paired, and the AUC of the other events
+(`aucNotPaired`), i.e. of TRAPPIST alone.
 
 To compare the inclusive BDT and the 5 BDTs in 0-20, 20-40, 40-60, 60-80, 80-100 GeV ranges:
 ```
