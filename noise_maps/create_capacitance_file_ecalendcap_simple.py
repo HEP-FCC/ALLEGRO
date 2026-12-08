@@ -37,7 +37,7 @@ strip_C_per_cm = 1.9 # pF per cm, taken from barrel prototype readout board meas
 
 shield_to_pad_C_per_cm = 1.2 # pF per cm, taken from barrel prototype readout board measurements
 
-f_out = ROOT.TFile("endcap_capacitances.root", "RECREATE")
+f_out = ROOT.TFile("capacitances_ecalendcap.root", "RECREATE")
 
 h_cap = ROOT.TH2F("endcap_capacitances", "Endcap capacitances", n_wheels, 0, n_wheels, max(n_cells_in_z), 0, max(n_cells_in_z));
 

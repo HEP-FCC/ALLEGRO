@@ -8,7 +8,7 @@ f1 = ROOT.TFile.Open(sys.argv[1])
 f2 = ROOT.TFile.Open(sys.argv[2])
 n_layers = 11
 hist_names = [
-    f"h_elecNoise_fcc_{d}" for d in range (1, n_layers)
+    f"h_elecNoise_fcc_{d}" for d in range(1, n_layers + 1)
 ]
 
 tolerance = 1e-9  # adjust if needed

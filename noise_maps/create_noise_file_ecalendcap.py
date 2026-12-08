@@ -169,7 +169,7 @@ def get_ref_charge(SF, E_dep = 1 * pow(10, 6)): #E_dep en eV, choose 1 MeV
                                                      # Assumption: shaping time is similar or bigger to drift time
 
 
-filename = "endcap_capacitances.root"
+filename = "capacitances_ecalendcap.root"
 fIn = ROOT.TFile(filename, "r")
 hIn =fIn.Get("endcap_capacitances")
 
