@@ -11,8 +11,10 @@ source setup.sh
 ```
 
 Note: the code reads the name of the variables in the shapeParameters array from the file metadata using the Key4hep
-software: `getMetaData.sh` sets up the Key4hep nightlies from cvmfs (or uses the Key4hep environment saved by the caller
-in `KEY4HEP_SAVED_PYTHONPATH` and `KEY4HEP_SAVED_LD_LIBRARY_PATH`) and runs `printMetaData.py`.
+software: `../../utils/getMetaData.sh` sets up the Key4hep nightlies from cvmfs (or uses the Key4hep environment saved
+by the caller in `KEY4HEP_SAVED_PYTHONPATH` and `KEY4HEP_SAVED_LD_LIBRARY_PATH`) and runs `printMetaData.py`. The
+functions shared with the other scripts of the MVAs (metadata, true energy, fits, efficiencies) are in
+`../../utils/mva_tools.py`.
 
 ## Usage
 In a fresh shell, setup the environment:

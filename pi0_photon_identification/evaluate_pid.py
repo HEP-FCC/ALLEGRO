@@ -39,7 +39,7 @@
 #   python evaluate_pid.py --method trappist --clusters EMBCaloClusters --gamma <reco photons>.root \
 #       --pi0 <reco pi0s>.root --outdir evaluation --compare evaluation/bdt-photonid-performance-EMBCaloClusters.json
 #
-# The names of the shape parameters are read from the metadata of the files with bdt/getMetaData.sh (Key4hep). The
+# The names of the shape parameters are read from the metadata of the files with utils/getMetaData.sh (Key4hep). The
 # script needs uproot, scikit-learn and matplotlib, e.g. the Python environment of bdt/ (see bdt/README.md).
 #
 # Author: Giovanni Marchiori (giovanni.marchiori@cern.ch)
@@ -49,7 +49,6 @@
 import argparse
 import json
 import os
-import subprocess
 import sys
 from datetime import datetime
 
@@ -59,6 +58,11 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from sklearn.metrics import roc_auc_score, roc_curve
+
+# functions shared with the other scripts of the MVAs (metadata, true energy, efficiencies)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'utils'))
+import mva_tools  # noqa: E402
+from mva_tools import efficiency  # noqa: E402
 
 
 parser = argparse.ArgumentParser(description='Evaluate the photon ID on reconstructed photons and pi0s, with the score '
@@ -97,13 +101,6 @@ bins = np.array(sorted(args.energyBins))
 # -------------------------------------------------------------------------------------------
 
 
-def read_metadata(filename, collection):
-    """names of the shape parameters of a cluster collection, from the metadata of a file"""
-    output = subprocess.check_output([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bdt', 'getMetaData.sh'),
-                                      filename, collection], shell=False)
-    return [line.split()[1] for line in output.decode().splitlines() if len(line.split()) > 1]
-
-
 def score_collection(filename):
     """collection with the score of the photon ID in a file"""
     if args.collection:
@@ -134,16 +131,14 @@ def read_files(filenames, particle):
             collection = col
         elif col != collection:
             sys.exit(f'ERROR: collection {col} in {filename}, {collection} in the previous files')
-        names = read_metadata(filename, col)
+        names = mva_tools.read_shape_parameter_names(filename, col)
         if scoreName not in names:
             sys.exit(f'ERROR: no shape parameter {scoreName} in collection {col} of {filename} (shape parameters: '
                      f'{names})')
         iscore = names.index(scoreName)
         iraw = names.index('rawE') if 'rawE' in names else None
-        branches = [f'{col}/{col}.energy', f'{col}/{col}.shapeParameters_begin', f'_{col}_shapeParameters',
-                    'MCParticles/MCParticles.generatorStatus', 'MCParticles/MCParticles.momentum.x',
-                    'MCParticles/MCParticles.momentum.y', 'MCParticles/MCParticles.momentum.z',
-                    'MCParticles/MCParticles.mass']
+        branches = [f'{col}/{col}.energy', f'{col}/{col}.shapeParameters_begin',
+                    f'_{col}_shapeParameters'] + mva_tools.MC_BRANCHES
         # TRAPPIST: the clusters paired into resolved pi0s, which have no score
         pairedCol = None
         if args.method == 'trappist':
@@ -157,9 +152,8 @@ def read_files(filenames, particle):
         begin = arr[f'{col}/{col}.shapeParameters_begin']
         pars = arr[f'_{col}_shapeParameters']
         epaired = arr[f'{pairedCol}/{pairedCol}.energy'] if pairedCol else None
-        status = arr['MCParticles/MCParticles.generatorStatus']
-        px, py, pz = (arr[f'MCParticles/MCParticles.momentum.{c}'] for c in 'xyz')
-        mass = arr['MCParticles/MCParticles.mass']
+        # particle of the gun: the first generated particle
+        etrueAll = mva_tools.true_energies(arr)
         for i in range(len(ecl)):
             nevents += 1
             npaired = len(epaired[i]) if pairedCol else 0
@@ -178,9 +172,7 @@ def read_files(filenames, particle):
                 elead, sgamma, ispaired = eclraw[icl], (sc if args.method == 'bdt' else 1. - sc), False
             if not args.emin < elead < args.emax:
                 continue
-            # particle of the gun: the first generated particle
-            ip = int(np.argmax(status[i] == 1)) if len(status[i]) else 0
-            etrue.append(np.sqrt(px[i][ip]**2 + py[i][ip]**2 + pz[i][ip]**2 + mass[i][ip]**2))
+            etrue.append(etrueAll[i])
             eraw.append(elead)
             score.append(sgamma)
             paired.append(ispaired)
@@ -191,14 +183,6 @@ def read_files(filenames, particle):
         sys.exit(f'ERROR: no selected {particle} clusters')
     return dict(etrue=np.array(etrue), eraw=np.array(eraw), score=np.array(score), paired=np.array(paired),
                 collection=collection, events=nevents, selected=len(score), npaired=int(sum(paired)))
-
-
-def efficiency(passed, total):
-    """efficiency and its binomial uncertainty"""
-    if total == 0:
-        return float('nan'), float('nan')
-    eff = passed / total
-    return eff, np.sqrt(eff * (1 - eff) / total)
 
 
 # -------------------------------------------------------------------------------------------
@@ -366,20 +350,7 @@ results = dict(
 )
 
 
-def finite(obj):
-    """the results with the values that are not finite (e.g. empty energy intervals) as null, to have valid JSON"""
-    if isinstance(obj, dict):
-        return {k: finite(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [finite(v) for v in obj]
-    if isinstance(obj, (float, np.floating)):
-        return float(obj) if np.isfinite(obj) else None
-    if isinstance(obj, np.integer):
-        return int(obj)
-    return obj
-
-
 outfile = os.path.join(args.outdir, f'{prefix}-performance-{label}.json')
 with open(outfile, 'w') as f:
-    json.dump(finite(results), f, indent=2)
+    json.dump(mva_tools.finite(results), f, indent=2)
 print(f'\nResults written to {outfile}, plots in {plotdir}')

@@ -195,6 +195,13 @@ else:
 import subprocess
 from math import sqrt, acos, atan2
 import json
+import sys
+# functions shared with the other scripts of the MVAs (in ../utils): metadata, fits of the response and of the
+# resolution
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'utils'))
+import mva_tools
+from mva_tools import (resol_curve, resol_curve_no_noise, resol_curve_with_d, resol_curve_vs_invsqrtE,
+                       resol_curve_vs_invsqrtE_no_noise, gauss)
 
 # -------------------------------------------------------------------------------------------
 
@@ -202,25 +209,7 @@ import json
 
 # -------------------------------------------------------------------------------------------
 
-# Define energy resolution curves
-def resol_curve_with_d(x, b, c, d):
-    return np.sqrt(c*c + b*b/x+ d*d/np.sqrt(x))
-
-def resol_curve(x, a, b, c):
-    return np.sqrt(c*c + b*b/x + a*a/(x*x))
-
-def resol_curve_no_noise(x, b, c):
-    return resol_curve(x, 0.0, b, c)
-
-def resol_curve_vs_invsqrtE(x, a, b, c):
-    return np.sqrt(c*c + b*b*x*x + a*a*x*x*x*x)
-
-def resol_curve_vs_invsqrtE_no_noise(x, b, c):
-    return resol_curve_vs_invsqrtE(x, 0.0, b, c)
-
-# Define the Gaussian function
-def gauss(x, a, b, c):
-    return (a/(sqrt(2*pi)*c))*np.exp(-0.5*((x-b)/c)**2)
+# energy resolution curves and Gaussian function: see utils/mva_tools.py
 
 # -------------------------------------------------------------------------------------------
 
@@ -255,20 +244,9 @@ c_calc_cluster_energy_per_layer = njit(calc_cluster_energy_per_layer)
 
 # -------------------------------------------------------------------------------------------
 
-# function to read and return list of shower shape parameters from file
+# list of shower shape parameters from file
 def read_metadata(filename, clusters):
-    print('Reading metadata in file', filename)
-    shapeParameterNames = []
-
-    # Invoke the shell script and capture the output
-    output = subprocess.check_output([os.path.join(os.path.dirname(os.path.abspath(__file__)), 'getMetaData.sh'), filename, clusters], shell=False)
-
-    # Decode the output (it's a bytes object) and split it into lines
-    lines = output.decode().splitlines()
-
-    for line in lines:
-        shapeParameterNames.append(line.split()[1])
-    return shapeParameterNames
+    return mva_tools.read_shape_parameter_names(filename, clusters, verbose=True)
 
 # -------------------------------------------------------------------------------------------
 
@@ -779,18 +757,11 @@ if not readDataFromJson:
             # compare raw and calibrated energies
             ax.clear()
             egev = energy/1000.
-            res = sqrt(0.1*0.1/egev/egev + 0.02*0.02)
-            xmax = 5*res
-            xmin = -5*res
-            nbins = 100
+            # range of the fit: 5 times a rough resolution around 0
+            xmin, xmax, nbins = mva_tools.response_fit_range(egev)
             plt.xlim(xmin, xmax)
-            x = np.linspace(xmin, xmax, nbins+1)
-            counts, bins, patches = ax.hist(de_over_e, bins=x, label='raw', alpha=0.5, range=(xmin,xmax))
-            centers = (0.5*(bins[1:]+bins[:-1]))
-            mean = np.mean(de_over_e)
-            std = np.std(de_over_e)
-            meanerr = std/sqrt(len(de_over_e))     # should be same as scipy.stats.sem(de_over_e)
-            stderr = std/sqrt(2*len(de_over_e)-2)
+            fit = mva_tools.fit_response(de_over_e, xmin, xmax, nbins, ax, 'raw')
+            mean, meanerr, std, stderr = fit['mean'], fit['mean_err'], fit['std'], fit['std_err']
             responses_raw[clusters][idx] = mean*100
             resolutions_raw[clusters][idx] = std*100/(1+mean)
 
@@ -802,15 +773,7 @@ if not readDataFromJson:
             print('Response bias raw from hist: %.1f%%' % (mean*100))
             print('Resolution raw from hist: %.1f%%' % (std*100))
 
-            (_mu,_sigma) = norm.fit(de_over_e)
-            a = len(de_over_e)*(xmax-xmin)/nbins
-            pars, pcov = opt.curve_fit(lambda x, m, sig: gauss(x, a, m, sig), centers, counts, p0=(_mu, _sigma))
-            perr = np.sqrt(np.diag(pcov))
-            _mu = pars[0]
-            _muerr = perr[0]
-            _sigma = pars[1]
-            _sigmaerr = perr[1]
-            ax.plot(centers, a*norm.pdf(centers, _mu, _sigma))
+            _mu, _muerr, _sigma, _sigmaerr = fit['mu'], fit['mu_err'], fit['sigma'], fit['sigma_err']
             ax.text(0.7,0.65,'$\mu$ = %.3f $\pm$ %.3f' % (_mu, _muerr), transform=ax.transAxes)
             ax.text(0.7,0.60,'$\sigma$ = %.3f $\pm$ %.3f' % (_sigma, _sigmaerr), transform=ax.transAxes)
             ax.set_xlabel('$(E_{cl}^{raw}/E_{true}) - 1$')
@@ -824,13 +787,8 @@ if not readDataFromJson:
             print('Response bias raw from fit: %.1f%%' % (_mu*100))
             print('Resolution raw from fit: %.1f%%' % (_sigma*100/(1+_mu)))
 
-            counts, bins, patches = ax.hist(de_calib_over_e, bins=x,
-                                            label='calib', alpha=0.5, range=(xmin,xmax))
-            centers = (0.5*(bins[1:]+bins[:-1]))
-            mean = np.mean(de_calib_over_e)
-            std = np.std(de_calib_over_e)
-            meanerr = std/sqrt(len(de_calib_over_e))
-            stderr = std/sqrt(2*len(de_calib_over_e)-2)
+            fit = mva_tools.fit_response(de_calib_over_e, xmin, xmax, nbins, ax, 'calib')
+            mean, meanerr, std, stderr = fit['mean'], fit['mean_err'], fit['std'], fit['std_err']
             responses_cal[clusters][idx] = mean*100.
             resolutions_cal[clusters][idx] = std*100./(1+mean)
             resolutions_cal_err[clusters][idx] = stderr*100.
@@ -840,15 +798,7 @@ if not readDataFromJson:
             print('Response bias cal from hist: %.1f%%' % (mean*100))
             print('Resolution cal from hist: %.1f%%' % (std*100/(1.+mean)))
 
-            (_mu,_sigma) = norm.fit(de_calib_over_e)
-            a = len(de_calib_over_e)*(xmax-xmin)/nbins
-            pars, pcov = opt.curve_fit(lambda x, m, sig: gauss(x, a, m, sig), centers, counts, p0=(_mu, _sigma))
-            perr = np.sqrt(np.diag(pcov))
-            _mu = pars[0]
-            _muerr = perr[0]
-            _sigma = pars[1]
-            _sigmaerr = perr[1]
-            ax.plot(centers, a*norm.pdf(centers, _mu, _sigma))
+            _mu, _muerr, _sigma, _sigmaerr = fit['mu'], fit['mu_err'], fit['sigma'], fit['sigma_err']
 
             ax.text(0.7,0.35,'$\mu$ = %.3f $\pm$ %.3f' % (_mu, _muerr), transform=ax.transAxes)
             ax.text(0.7,0.30,'$\sigma$ = %.3f $\pm$ %.3f' % (_sigma, _sigmaerr), transform=ax.transAxes)
@@ -939,13 +889,8 @@ plt.savefig(f'plots/resolution_vs_energy_{label}{suffix}.pdf')
 
 for clusters in clusterCollections:
     print('\nCluster collection = %s\n' % clusters)
-    if doNoise:
-        popts, pcov = opt.curve_fit(resol_curve, energies_in_gev, resolutions_cal[clusters], sigma=resolutions_cal_err[clusters], p0=(0.1, 7.7, 0.2))
-    else:
-        popts, pcov = opt.curve_fit(resol_curve_no_noise, energies_in_gev, resolutions_cal[clusters], sigma=resolutions_cal_err[clusters], p0=(7.7, 0.2))
-    #popts, pcov = opt.curve_fit(resol_curve_with_d, energies_in_gev, resolutions_cal[clusters], sigma=resolutions_cal_err[clusters], p0=(7, 0., 0.))
-    perr = np.sqrt(np.diag(pcov))
-    popts = np.abs(popts)
+    popts, perr = mva_tools.fit_resolution(energies_in_gev, resolutions_cal[clusters], resolutions_cal_err[clusters],
+                                           noise=doNoise)
     fitparams[clusters] = popts
 
     if doNoise:
@@ -994,13 +939,8 @@ for clusters in clusterCollections:
     print('\nCluster collection = %s\n' % clusters)
     plt.scatter(invsqrtenergies, resolutions_raw[clusters], label='%s' % clusters)
     sc[clusters] = plt.scatter(invsqrtenergies, resolutions_cal[clusters], label='Calib%s' % clusters)
-    if doNoise:
-        popts, pcov = opt.curve_fit(resol_curve_vs_invsqrtE, invsqrtenergies, resolutions_cal[clusters], sigma=resolutions_cal_err[clusters], p0=(0.07, 10, 1))
-    else:
-        popts, pcov = opt.curve_fit(resol_curve_vs_invsqrtE_no_noise, invsqrtenergies, resolutions_cal[clusters], sigma=resolutions_cal_err[clusters], p0=(10, 1))
-    perr = np.sqrt(np.diag(pcov))
-    popts = np.abs(popts)
-
+    popts, perr = mva_tools.fit_resolution(invsqrtenergies, resolutions_cal[clusters], resolutions_cal_err[clusters],
+                                           noise=doNoise, vs_invsqrtE=True)
     if doNoise:
         print('Noise = %.0f +- %.0f MeV' % (popts[0]*10, perr[0]*10))
         print('a = %.1f +- %.1f %%' % (popts[1], perr[1]))

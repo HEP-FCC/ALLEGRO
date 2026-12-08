@@ -81,7 +81,8 @@ python evaluate_calibration_reco.py --input-pattern 'clusters_calibrated/reconst
     --energies 1000 10000 100000 --clusters EMBCaloClusters EMBCaloTopoClusters --outdir evaluation_reco \
     [--compare data/calibration_with_fitparams.json]
 ```
-It uses the same fits as `test_calibration.py`, and writes the response and the resolution before and after the
+It uses the same fits as `test_calibration.py` (from `../utils/mva_tools.py`, with the functions shared by the scripts
+of the MVAs: metadata of the files, read with `../utils/getMetaData.sh`, true energy, fits), and writes the response and the resolution before and after the
 calibration, and the fit of the resolution vs energy, in `<outdir>/<label>_reco.json` and in the plots of
 `<outdir>/plots`. With `--compare`, the results of `test_calibration.py` (same model, same events) are shown in the
 plots vs energy: the two must agree.

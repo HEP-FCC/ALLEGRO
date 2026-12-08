@@ -22,7 +22,8 @@ A more avdanced algorithm, based on the transformed architecture, has been devel
 of the training, with the score computed in the reconstruction: by the BDT (`--method bdt`, default) or by TRAPPIST
 (`--method trappist`). It needs uproot, scikit-learn and matplotlib, e.g. the Python environment of `bdt/` (created
 with `bdt/setup.sh`), and reads the names of the shape parameters from the metadata of the files with
-`bdt/getMetaData.sh` (Key4hep).
+`../utils/getMetaData.sh` (Key4hep). The functions shared with the other scripts of the MVAs are in
+`../utils/mva_tools.py`.
 
 BDT: samples reconstructed with the photon ID (`run_digi_reco.py --runPhotonID`, i.e. `PhotonIDTool`, which adds the
 shape parameter `photonIDscore` to the collection `PhotonID<input clusters>`, e.g.

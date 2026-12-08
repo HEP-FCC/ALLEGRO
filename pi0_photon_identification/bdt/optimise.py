@@ -16,6 +16,10 @@ import os
 import uproot
 import numpy as np
 import json
+import sys
+# functions shared with the other scripts of the MVAs (in utils/ of ALLEGRO)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'utils'))
+import mva_tools  # noqa: E402
 import pandas as pd
 import lightgbm as lgb
 from sklearn.model_selection import train_test_split
@@ -59,18 +63,8 @@ varlist = []
 
 # read and return list of shower shape parameters from file
 def read_metadata(filename):
-    # print('Reading metadata in file', filename)
-    shapeParameterNames = []
-
-    # Invoke the shell script and capture the output
-    output = subprocess.check_output(['./getMetaData.sh', filename], shell=False)
-
-    # Decode the output (it's a bytes object) and split it into lines
-    lines = output.decode().splitlines()
-
-    for line in lines:
-        shapeParameterNames.append(line.split()[1])
-    return shapeParameterNames
+    # shape parameters of the default collection of printMetaData.py
+    return mva_tools.read_shape_parameter_names(filename, 'AugmentedCaloClusters')
 
 # -------------------------------------------------------------------------------------------
 

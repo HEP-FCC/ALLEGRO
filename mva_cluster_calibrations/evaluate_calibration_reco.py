@@ -37,15 +37,16 @@ import json
 import os
 import sys
 from datetime import datetime
-from math import sqrt
 
 import numpy as np
 import uproot
-import scipy.optimize as opt
-from scipy.stats import norm
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+
+# functions shared with test_calibration.py (fits of the response and of the resolution)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'utils'))
+import mva_tools  # noqa: E402
 
 
 parser = argparse.ArgumentParser(description='Response and resolution of the clusters calibrated in the reconstruction')
@@ -66,37 +67,6 @@ energies = sorted(args.energies)
 energies_in_gev = np.array(energies) / 1000.
 
 # -------------------------------------------------------------------------------------------
-# fit functions, as in test_calibration.py
-
-
-def resol_curve(x, a, b, c):
-    return np.sqrt(c * c + b * b / x + a * a / (x * x))
-
-
-def resol_curve_no_noise(x, b, c):
-    return resol_curve(x, 0.0, b, c)
-
-
-def gauss(x, a, b, c):
-    return (a / (sqrt(2 * np.pi) * c)) * np.exp(-0.5 * ((x - b) / c)**2)
-
-
-def fit_response(de_over_e, xmin, xmax, nbins, ax, label, color):
-    """Gaussian fit of E_cl/E_true - 1 in [xmin, xmax], with the normalisation fixed to the number of clusters, as in
-    test_calibration.py: returns the response (%), the resolution (%) and its uncertainty"""
-    x = np.linspace(xmin, xmax, nbins + 1)
-    counts, edges, _ = ax.hist(de_over_e, bins=x, alpha=0.5, label=label, color=color)
-    centers = 0.5 * (edges[1:] + edges[:-1])
-    (mu0, sigma0) = norm.fit(de_over_e)
-    a = len(de_over_e) * (xmax - xmin) / nbins
-    pars, pcov = opt.curve_fit(lambda x, m, sig: gauss(x, a, m, sig), centers, counts, p0=(mu0, sigma0))
-    perr = np.sqrt(np.diag(pcov))
-    mu, sigma = pars[0], abs(pars[1])
-    ax.plot(centers, a * norm.pdf(centers, mu, sigma), color=color)
-    return mu * 100, sigma * 100 / (1 + mu), perr[1] * 100 / (1 + mu), mu, sigma
-
-
-# -------------------------------------------------------------------------------------------
 
 
 def read_file(filename, clusters):
@@ -108,14 +78,10 @@ def read_file(filename, clusters):
         cal = f'Calibrated{clusters}'
         if cal not in branches:
             sys.exit(f'ERROR: no collection {cal} in {filename}: was the reconstruction run with --calibrateClusters?')
-        arr = tree.arrays([f'{raw}/{raw}.energy', f'{cal}/{cal}.energy', 'MCParticles/MCParticles.generatorStatus',
-                           'MCParticles/MCParticles.momentum.x', 'MCParticles/MCParticles.momentum.y',
-                           'MCParticles/MCParticles.momentum.z', 'MCParticles/MCParticles.mass'], library='np')
+        arr = tree.arrays([f'{raw}/{raw}.energy', f'{cal}/{cal}.energy'] + mva_tools.MC_BRANCHES, library='np')
     eraw_all = arr[f'{raw}/{raw}.energy']
     ecal_all = arr[f'{cal}/{cal}.energy']
-    status = arr['MCParticles/MCParticles.generatorStatus']
-    px, py, pz = (arr[f'MCParticles/MCParticles.momentum.{c}'] for c in 'xyz')
-    mass = arr['MCParticles/MCParticles.mass']
+    etrue_all = mva_tools.true_energies(arr)
     etrue, eraw, ecal = [], [], []
     for i in range(len(eraw_all)):
         if len(eraw_all[i]) == 0:
@@ -123,8 +89,7 @@ def read_file(filename, clusters):
         if len(ecal_all[i]) != len(eraw_all[i]):
             sys.exit(f'ERROR: event {i} of {filename}: {len(eraw_all[i])} clusters in {raw}, {len(ecal_all[i])} in {cal}')
         icl = int(np.argmax(eraw_all[i]))
-        ip = int(np.argmax(status[i] == 1)) if len(status[i]) else 0
-        etrue.append(np.sqrt(px[i][ip]**2 + py[i][ip]**2 + pz[i][ip]**2 + mass[i][ip]**2))
+        etrue.append(etrue_all[i])
         eraw.append(eraw_all[i][icl])
         ecal.append(ecal_all[i][icl])
     return np.array(etrue), np.array(eraw), np.array(ecal), raw, cal, len(eraw_all)
@@ -147,18 +112,16 @@ for clusters in args.clusters:
         results['events'][clusters].append(len(etrue))
         egev = energy / 1000.
         # range of the fit as in test_calibration.py: 5 times a rough resolution around 0
-        res = sqrt(0.1 * 0.1 / egev / egev + 0.02 * 0.02)
-        xmin, xmax, nbins = -5 * res, 5 * res, 100
+        xmin, xmax, nbins = mva_tools.response_fit_range(egev)
         fig, ax = plt.subplots(figsize=(7, 5))
         out = {}
         for key, e, color, lab in [('raw', eraw, 'tab:blue', f'before calibration ({raw})'),
                                    ('cal', ecal, 'tab:orange', f'after calibration ({cal})')]:
-            response, resolution, resolution_err, mu, sigma = fit_response(e / etrue - 1, xmin, xmax, nbins, ax, lab,
-                                                                           color)
-            results[f'responses_{key}'][clusters].append(response)
-            results[f'resolutions_{key}'][clusters].append(resolution)
-            results[f'resolutions_{key}_err'][clusters].append(resolution_err)
-            out[key] = (mu, sigma)
+            fit = mva_tools.fit_response(e / etrue - 1, xmin, xmax, nbins, ax, lab, color)
+            results[f'responses_{key}'][clusters].append(fit['response'])
+            results[f'resolutions_{key}'][clusters].append(fit['resolution'])
+            results[f'resolutions_{key}_err'][clusters].append(fit['resolution_err'])
+            out[key] = (fit['mu'], fit['sigma'])
         ax.text(0.03, 0.92, f'E = {egev:g} GeV, {len(etrue)} clusters ({nevents} events)', transform=ax.transAxes)
         for k, key in enumerate(['raw', 'cal']):
             ax.text(0.03, 0.85 - 0.06 * k, f'{key}: $\\mu$ = {out[key][0]:.4f}, $\\sigma$ = {out[key][1]:.4f}',
@@ -177,14 +140,10 @@ for clusters in args.clusters:
     res_cal = np.array(results['resolutions_cal'][clusters])
     err_cal = np.array(results['resolutions_cal_err'][clusters])
     try:
-        if len(energies) > 3:
-            popts, pcov = opt.curve_fit(resol_curve, energies_in_gev, res_cal, sigma=err_cal, p0=(0.1, 7.7, 0.2))
-            names = ['a', 'b', 'c']
-        else:
-            popts, pcov = opt.curve_fit(resol_curve_no_noise, energies_in_gev, res_cal, sigma=err_cal, p0=(7.7, 0.2))
-            names = ['b', 'c']
-        perr = np.sqrt(np.diag(pcov))
-        fit = {n: abs(float(v)) for n, v in zip(names, popts)}
+        noise = len(energies) > 3
+        popts, perr = mva_tools.fit_resolution(energies_in_gev, res_cal, err_cal, noise=noise)
+        names = ['a', 'b', 'c'] if noise else ['b', 'c']
+        fit = {n: float(v) for n, v in zip(names, popts)}
         # uncertainties that cannot be estimated (e.g. as many points as parameters) are written as null
         fit.update({f'{n}_err': float(v) if np.isfinite(v) else None for n, v in zip(names, perr)})
     except (RuntimeError, TypeError, ValueError) as e:
@@ -221,7 +180,7 @@ for clusters in args.clusters:
                  color='tab:green', label='calibrated in Python (test_calibration.py)')
     if fit:
         x = np.geomspace(energies_in_gev[0], energies_in_gev[-1], 200)
-        y = resol_curve(x, fit.get('a', 0.), fit['b'], fit['c'])
+        y = mva_tools.resol_curve(x, fit.get('a', 0.), fit['b'], fit['c'])
         ax1.plot(x, y, color='tab:orange', linewidth=1,
                  label='fit: ' + ', '.join(f'{n} = {fit[n]:.2f}' for n in ['a', 'b', 'c'] if n in fit))
     ax1.set_xscale('log')
