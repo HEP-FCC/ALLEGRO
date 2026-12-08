@@ -75,10 +75,6 @@ def resol_curve_no_noise(x, b, c):
     return resol_curve(x, 0.0, b, c)
 
 
-def resol_curve_with_d(x, b, c, d):
-    return np.sqrt(c * c + b * b / x + d * d / np.sqrt(x))
-
-
 def resol_curve_vs_invsqrtE(x, a, b, c):
     """resolution vs x = 1/sqrt(E)"""
     return np.sqrt(c * c + b * b * x * x + a * a * x * x * x * x)

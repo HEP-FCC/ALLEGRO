@@ -200,8 +200,8 @@ import sys
 # resolution
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'utils'))
 import mva_tools
-from mva_tools import (resol_curve, resol_curve_no_noise, resol_curve_with_d, resol_curve_vs_invsqrtE,
-                       resol_curve_vs_invsqrtE_no_noise, gauss)
+from mva_tools import (resol_curve, resol_curve_no_noise, resol_curve_vs_invsqrtE,
+                       resol_curve_vs_invsqrtE_no_noise)
 
 # -------------------------------------------------------------------------------------------
 
