@@ -54,6 +54,12 @@ exec_cmd "python -u $scriptdir/create_capacitance_file_ecalendcap_simple.py $xml
 echo "Creating the ecal endcap noise histograms..."
 exec_cmd "python -u $scriptdir/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "log/createNoiseHistsECalEndcap.log"
 
+echo "Creating the ecal barrel noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb" "log/createNoiseMapEcalBarrel.log"
+
+echo "Creating the ecal endcap noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecale" "log/createNoiseMapEcalEndcap.log"
+
 echo "Creating the ecal noise map..."
 exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale" "log/createNoiseMapEcal.log"
 
