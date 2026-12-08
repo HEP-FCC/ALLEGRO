@@ -76,14 +76,6 @@ they are also the references of the tests in `test/` (`ctest_ECalBarrel_noise.sh
 | `cellNoise_map_electronicsNoiseLevel_ecalE_ECalEndcapTurbine.root` | `cellNoise_map_endcapTurbine_electronicsNoiseLevel.root` |
 | `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine_hcalB_HCalBarrelReadout_hcalE_HCalEndcapReadout.root` | (same name) |
 
-The files of the ECAL barrel of December 2026 (new noise model) have new names (`elecNoise_ecalbarrel.root` and the
-map of the ECAL barrel), so that the previous files (`elecNoise_ecalBarrelFCCee_theta.root` and
-`cellNoise_map_electronicsNoiseLevel_ecalB_thetamodulemerged.root`) stay available for the previous versions of
-FCC-config; the ECAL+HCAL map has been replaced (the previous one had no noise in the ECAL endcap). When the reference
-files change (e.g. a new geometry or new noise parameters), the tests fail: make the files with `createNoiseMaps.sh`,
-check them, and upload them to the FCCSW web site (with new names if the previous ones are used by released versions
-of FCC-config).
-
 
 ## Endcap
 
