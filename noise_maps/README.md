@@ -63,10 +63,10 @@ create the noise map
 The output is `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged.root`.
 
 The script `createNoiseMaps.sh` runs all the steps of the barrel and of the endcap, and creates the noise maps of the
-ECAL barrel, of the ECAL endcap, of the ECAL and of ECAL+HCAL. It ends with the list of the files read by the
-reconstruction (FCC-config) and of their names on the FCCSW web site
-(https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03), which are also the references of the
-tests in `test/` (`ctest_ECalBarrel_noise.sh`, `ctest_turbineECalEndcap_noise.sh`, `ctest_fulldet_noise.sh`):
+ECAL barrel, of the ECAL endcap, of the ECAL and of ECAL+HCAL. The files read by the reconstruction (FCC-config) are
+on the FCCSW web site (https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03), with these names;
+they are also the references of the tests in `test/` (`ctest_ECalBarrel_noise.sh`, `ctest_turbineECalEndcap_noise.sh`,
+`ctest_fulldet_noise.sh`):
 
 | file made here | name on the FCCSW web site |
 |---|---|
