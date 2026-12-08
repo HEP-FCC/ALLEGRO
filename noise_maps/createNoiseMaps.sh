@@ -54,6 +54,12 @@ exec_cmd "python -u $scriptdir/create_capacitance_file_ecalendcap_simple.py $xml
 echo "Creating the ecal endcap noise histograms..."
 exec_cmd "python -u $scriptdir/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "log/createNoiseHistsECalEndcap.log"
 
+echo "Creating the ecal barrel noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb" "log/createNoiseMapEcalBarrel.log"
+
+echo "Creating the ecal endcap noise map..."
+exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecale" "log/createNoiseMapEcalEndcap.log"
+
 echo "Creating the ecal noise map..."
 exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale" "log/createNoiseMapEcal.log"
 
@@ -61,3 +67,11 @@ echo "Creating the ecal+hcal noise map..."
 exec_cmd "k4run $scriptdir/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale hcalb hcale" "log/createNoiseMapEcalHcal.log"
 
 echo "Noise maps created. To compare to a previous map to check if they are identical or not, you can use utils/compareMaps.py or the compareMaps executable"
+echo
+echo "Files read by the reconstruction (FCC-config) and their names on the FCCSW web site"
+echo "(https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03):"
+echo "  noise_capa_ecalbarrel/elecNoise_ecalbarrel.root -> elecNoise_ecalbarrel.root"
+echo "  noise_capa_ecalendcap/elecNoise_ecalendcap.root -> elecNoise_ecalendcap.root"
+echo "  cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged.root -> (same name)"
+echo "  cellNoise_map_electronicsNoiseLevel_ecalE_ECalEndcapTurbine.root -> cellNoise_map_endcapTurbine_electronicsNoiseLevel.root"
+echo "  cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine_hcalB_HCalBarrelReadout_hcalE_HCalEndcapReadout.root -> (same name)"

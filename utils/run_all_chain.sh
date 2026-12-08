@@ -266,18 +266,20 @@ if (( $doNoiseMaps > 0 )); then
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
     exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
 
-    echo "Creating the ecal noise map..."
-    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale" "../../log/createNoiseMap.log" "append"
+    echo "Creating the ecal barrel noise map..."
+    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb" "../../log/createNoiseMap.log" "append"
+
+    echo "Creating the ecal endcap noise map..."
+    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecale" "../../log/createNoiseMap.log" "append"
 
     echo "Creating the ecal+hcal noise map..."
     exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale hcalb hcale" "../../log/createNoiseMap.log" "append"
 
-    # names expected by the reconstruction (FCC-config): the ECAL barrel and endcap topo-clustering
-    # can both use the combined ECAL map, since the noise tool indexes the cells by cellID
-    ln -sf cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine.root cellNoise_map_electronicsNoiseLevel_ecalB_thetamodulemerged.root
-    ln -sf cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine.root cellNoise_map_endcapTurbine_electronicsNoiseLevel.root
+    # names expected by the reconstruction (FCC-config), as on the FCCSW web site (see noise_maps/createNoiseMaps.sh):
+    # the maps of the ECAL barrel and of ECAL+HCAL have already their names; ECAL endcap map
+    ln -sf cellNoise_map_electronicsNoiseLevel_ecalE_ECalEndcapTurbine.root cellNoise_map_endcapTurbine_electronicsNoiseLevel.root
     # electronics noise per cell, needed with --addNoise
-    ln -sf noise_capa_ecalbarrel/elecNoise_ecalbarrel.root elecNoise_ecalBarrelFCCee_theta.root
+    ln -sf noise_capa_ecalbarrel/elecNoise_ecalbarrel.root elecNoise_ecalbarrel.root
     ln -sf noise_capa_ecalendcap/elecNoise_ecalendcap.root elecNoise_ecalendcap.root
 
     echo "Noise maps created. To compare to a previous map to check if they are identical or not, you can use the compareMaps script"

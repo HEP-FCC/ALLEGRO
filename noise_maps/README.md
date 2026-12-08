@@ -63,7 +63,26 @@ create the noise map
 The output is `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged.root`.
 
 The script `createNoiseMaps.sh` runs all the steps of the barrel and of the endcap, and creates the noise maps of the
-ECAL and of ECAL+HCAL.
+ECAL barrel, of the ECAL endcap, of the ECAL and of ECAL+HCAL. It ends with the list of the files read by the
+reconstruction (FCC-config) and of their names on the FCCSW web site
+(https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03), which are also the references of the
+tests in `test/` (`ctest_ECalBarrel_noise.sh`, `ctest_turbineECalEndcap_noise.sh`, `ctest_fulldet_noise.sh`):
+
+| file made here | name on the FCCSW web site |
+|---|---|
+| `noise_capa_ecalbarrel/elecNoise_ecalbarrel.root` | `elecNoise_ecalbarrel.root` |
+| `noise_capa_ecalendcap/elecNoise_ecalendcap.root` | `elecNoise_ecalendcap.root` |
+| `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged.root` | (same name) |
+| `cellNoise_map_electronicsNoiseLevel_ecalE_ECalEndcapTurbine.root` | `cellNoise_map_endcapTurbine_electronicsNoiseLevel.root` |
+| `cellNoise_map_electronicsNoiseLevel_ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine_hcalB_HCalBarrelReadout_hcalE_HCalEndcapReadout.root` | (same name) |
+
+The files of the ECAL barrel of December 2026 (new noise model) have new names (`elecNoise_ecalbarrel.root` and the
+map of the ECAL barrel), so that the previous files (`elecNoise_ecalBarrelFCCee_theta.root` and
+`cellNoise_map_electronicsNoiseLevel_ecalB_thetamodulemerged.root`) stay available for the previous versions of
+FCC-config; the ECAL+HCAL map has been replaced (the previous one had no noise in the ECAL endcap). When the reference
+files change (e.g. a new geometry or new noise parameters), the tests fail: make the files with `createNoiseMaps.sh`,
+check them, and upload them to the FCCSW web site (with new names if the previous ones are used by released versions
+of FCC-config).
 
 
 ## Endcap

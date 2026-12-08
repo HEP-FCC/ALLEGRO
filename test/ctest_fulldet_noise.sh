@@ -30,6 +30,7 @@ echo "#############################"
 echo "Comparing new map to reference one. If the test fails, you might need to update the reference"
 echo "#############################"
 echo
+# reference: the map used by the reconstruction (FCC-config), on the FCCSW web site, with the same name as the one made here
 mkdir -p tmp
 mv $outFile tmp
 refFile=$outFile
@@ -41,8 +42,7 @@ if [ ! -f $refFile ]; then
     echo "Failed to download reference file"
     exit -1
 fi
-# not yet ready to run the comparison until we validate the new noise values in the ECAL barrel
-# $ALLEGRO/install/bin/compareMaps noise $refFile $outFile --debug-events 5 -m 1 || exit 1
+$ALLEGRO/install/bin/compareMaps noise $refFile $outFile --debug-events 5 -m 1 || exit 1
 rm $refFile
 mv $outFile .
 
