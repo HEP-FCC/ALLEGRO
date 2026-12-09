@@ -12,8 +12,10 @@ replace, step by step, `utils/runParallel.py` and `utils/run_all_chain.sh`:
 
 Status: the generation, simulation, reconstruction and merging of the samples, the sampling fractions and
 the upstream/downstream corrections, the neighbour and noise maps, the X0 plots, the GDML file and the
-calibration xml files, and the training and evaluation of the MVA calibration of the clusters are
-implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
+calibration xml files, and the training and evaluation of the MVA calibration and of the photon ID of the clusters
+are implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
+
+A step-by-step introduction, from a first test to productions on HTCondor, is in [TUTORIAL.md](TUTORIAL.md).
 
 ## Setup
 
@@ -43,8 +45,8 @@ From the directory where the outputs should go (e.g. `run/`):
 ../ALLEGRO/workflow/run.sh -n --configfile ../ALLEGRO/workflow/config/chain.yaml
 # produce all the samples of the configuration
 ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml
-# produce only some outputs
-../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml results/clusters/reco/gamma_E10000_th90.root
+# produce only some outputs (the targets come before the options taking several values, e.g. --configfile)
+../ALLEGRO/workflow/run.sh results/clusters/reco/gamma_E10000_th90.root --configfile ../ALLEGRO/workflow/config/chain.yaml
 # change some values of the configuration from the command line
 ../ALLEGRO/workflow/run.sh --configfile my_samples.yaml --config outdir=paper_LArPb
 # produce only the calibration files (no samples): maps, sampling fractions and corrections
@@ -142,9 +144,10 @@ HTCondor (`localrules` in the `Snakefile`).
 | `reconstruct` | `reconstruction.smk` | `run_digi_reco.py` on a block of events of the merged simulation | |
 | `gdml` | `geometry.smk` | GDML file of the detector | |
 | `calibration_xml` | `geometry.smk` | compact files of the ECAL barrel for the calibrations | yes |
-| `material_scan` | `geometry.smk` | material scan of a part of the detector | |
+| `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo with the drift chamber without its layers, or Geant4) | |
 | `material_plots` | `geometry.smk` | X0 plots from the material scans | yes |
 | `neighbour_map` | `maps.smk` | neighbour map of a set of calorimeters | |
+| `ecal_barrel_geometry` | `maps.smk` | numbers of the simulated ECAL barrel for its noise (dry run of ddsim, compact file) | |
 | `ecal_barrel_capacitances` | `maps.smk` | capacitances of the cells of the ECAL barrel | yes |
 | `ecal_barrel_noise` | `maps.smk` | electronics noise of the cells of the ECAL barrel | yes |
 | `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
@@ -162,8 +165,10 @@ HTCondor (`localrules` in the `Snakefile`).
 | `upstream_fit_results` | `calibration.smk` | the fits of all the energies in one file | yes |
 | `upstream_corrections` | `calibration.smk` | parameters of the upstream and downstream corrections (`corr_params_1d.json`) | yes |
 | `mva_train` | `mva.smk` | training of the MVA calibration of the clusters (ONNX and JSON) | |
-| `mva_evaluate` | `mva.smk` | evaluation of the MVA calibration (response and resolution, plots) | |
+| `mva_evaluate` | `mva.smk` | evaluation of the MVA calibration applied in Python (response and resolution, plots) | |
+| `mva_evaluate_reco` | `mva.smk` | evaluation of the MVA calibration applied in the reconstruction (response and resolution, plots) | |
 | `photonid_train` | `photonid.smk` | training of the photon ID BDT of a cluster collection (ONNX and settings JSON) | |
+| `photonid_evaluate` | `photonid.smk` | evaluation of the photon ID (BDT or TRAPPIST) of a cluster collection on an independent sample, with the score computed in the reconstruction (AUC, efficiencies vs energy, plots) | |
 | `all` | `Snakefile` | the target of the workflow: all the outputs of the configuration (no command) | yes |
 
 ## Outputs
@@ -219,7 +224,8 @@ A step runs only when a target or another step needs it, and its outputs are in 
 | `geometry/xml/<ecal barrel>_{calibration,upstream}.xml` | compact files of the ECAL barrel for the two calibrations |
 | `geometry/plots/{x0,lambda,depth}_vs_{costheta,theta}[_pos]_{tracker,ecal,all}.{pdf,png}` | material scans (`geometry/root`: their ROOT files) |
 | `data/neighbours_map_*.root` | neighbour maps |
-| `data/cellNoise_map_*.root`, `data/noise_capa_ecal{barrel,endcap}/`, `data/*capacitances*.root` | noise maps, electronics noise and capacitances of the cells |
+| `data/cellNoise_map_*.root`, `data/noise_capa_ecal{barrel,endcap}/`, `data/*capacitances*.root` | noise maps, electronics noise and capacitances of the cells (made as by `noise_maps/createNoiseMaps.sh`, with the sampling fractions of the workflow with `calibration: use: [sampling]`) |
+| `data/ecalBarrelNumbersForNoise.json` | geometry of the ECAL barrel used for its noise (from a dry run of ddsim, `data/logs/dryRunForNoise.log`) |
 | `sampling/SF.json` | sampling fractions of the reference point (`calibration: sampling: reference`, by default the last one) |
 | `sampling/fractions/<point>/` | sampling fractions (`SF.json`) and plots of each point |
 | `sampling/histograms/<point>.root` | histograms of the energy deposited in the layers |
@@ -243,8 +249,8 @@ the benchmarks of the jobs are in the `logs` and `benchmarks` directories of `ge
 `upstream` and `sampling_vs_{energy,theta}`.
 
 Nothing is modified in k4geo, FCC-config or ALLEGRO: the calibration xml files are written in `geometry/xml`
-(`write_calibration_xml.py --outdir ... --no-update`), and the constants are set in copies of the scripts
-(`<sample>/reco_scripts`, `data/noise_capa_ecalbarrel`).
+(`write_calibration_xml.py --outdir ... --no-update`), the constants of the reconstruction are set in copies of its
+scripts (`<sample>/reco_scripts`), and the sampling fractions are given to the noise of the ECAL barrel as an option.
 
 ## MVA calibration
 
@@ -253,11 +259,17 @@ fractions of energy in the layers, and whose target is the ratio of the energy o
 cluster. It is trained and evaluated with the scripts of `ALLEGRO/mva_cluster_calibrations` (see the README there),
 on two reconstructed samples of the configuration, given in the section `mva`:
 
-- `targets`: the steps to run, `train` and/or `evaluate`;
+- `targets`: the steps to run, `train`, `evaluate` and/or `evaluate_reco`;
 - `training_sample`: sample with a continuous energy spectrum, e.g. photons with `energy_range: [100, 105000]` and
   `theta_range: [40, 140]` (`training` in `config/chain.yaml`);
 - `evaluation_sample`: sample at fixed energies (`energies: [...]`), with one particle type and one angle (`clusters`
-  in `config/chain.yaml`);
+  in `config/chain.yaml`), on which `evaluate` applies the models in Python (`test_calibration.py`);
+- `reco_evaluation_sample`: sample of the same kind reconstructed with `--calibrateClusters` (`clusters_smallSWcluster`
+  in `config/chain.yaml`, i.e. the same events as `clusters`), on which `evaluate_reco`
+  (`evaluate_calibration_reco.py`) uses the clusters calibrated in the reconstruction by `CalibrateCaloClusters`
+  (`Calibrated<clusters>`). It evaluates the models used by that reconstruction: those trained here with
+  `reco: data_from_workflow: [mva]`, otherwise those of FCCSW. In the first case, if `evaluate` also runs, its results
+  are shown in the plots of `evaluate_reco`: on the same events the two agree;
 - `clusters`: the cluster collections to calibrate, one model each (default `[EMBCaloClusters]`);
 - `device` (`cpu` or `gpu`), `threads`, `mem_mb`: resources of the training;
 - `extra_features`: use also theta and the position in the cell as inputs (`CalibrateCaloClusters` accepts both
@@ -277,7 +289,9 @@ LightGBM and ONNX are not in the Key4hep stack: the scripts run with the Python 
 | `mva/plots/{response,resolution}_vs_*.pdf`, `mva/plots/resolution_and_response_vs_energy_cal_*.pdf` | response and resolution vs energy |
 | `mva/data/<label><suffix>_with_fitparams.json` | response and resolution at each energy, fit of the resolution vs energy |
 | `mva/data/features-and-target-<clusters>.pkl` | inputs and target of the training |
-| `mva/logs/{train,evaluate}.log` | logs |
+| `mva/evaluation_reco/<label><suffix>_reco.json` | `evaluate_reco`: response and resolution at each energy before and after the calibration in the reconstruction, fit of the resolution vs energy |
+| `mva/evaluation_reco/plots/e_resol_reco_energy_<E>_<clusters>.pdf`, `mva/evaluation_reco/plots/resolution_and_response_vs_energy_reco_<clusters>.pdf` | `evaluate_reco`: fits at each energy, response and resolution vs energy |
+| `mva/logs/{train,evaluate,evaluate_reco}.log` | logs |
 
 With `--calibrateClusters` (`reco_args`) the reconstruction reads `lgbm_calibration-CaloClusters.onnx`
 (sliding-window clusters) and `lgbm_calibration-CaloTopoClusters.onnx` (topo clusters) from the data folder. These are
@@ -291,9 +305,25 @@ The clusters of the ECAL barrel are classified as photons or pi0s by a BDT (Ligh
 the shower shape parameters of the cluster. It is trained with `ALLEGRO/pi0_photon_identification/bdt/train_BDT.py`
 (see the README there) on a reconstructed sample of photons and pi0s, given in the section `photonid`:
 
-- `targets: [train]`: train the models;
+- `targets`: the steps to run, `train` (train the models) and/or `evaluate` (measure their performance);
 - `training_sample`: sample with photons and pi0s, e.g. `particles: [gamma, pi0]` with `energy_range: [100, 105000]`
   (`production` in `config/chain.yaml`); the leading cluster of each event is used;
+- `evaluation_sample`: another sample of photons and pi0s, reconstructed with `--runPhotonID`
+  (`photonid_evaluation` in `config/chain.yaml`), on which `evaluate`
+  (`pi0_photon_identification/evaluate_pid.py`) reads the score computed in the reconstruction by `PhotonIDTool`
+  (shape parameter `photonIDscore` of `PhotonID<input clusters>`, e.g. `PhotonIDCalibratedEMBCaloClusters`). It
+  evaluates the models used by that reconstruction: those trained here with `reco: data_from_workflow: [photonid]`,
+  otherwise those of FCCSW;
+- `evaluation_methods`: the methods evaluated, `bdt` (default) and/or `trappist`. TRAPPIST is not trained by the
+  workflow: its models are those of FCCSW, downloaded in the data folder. The evaluation sample must then also be
+  reconstructed with `--reconstructPi0s true --runTRAPPIST` (as `photonid_evaluation` in `config/chain.yaml`).
+  TRAPPIST is applied only to the clusters not paired into resolved pi0s by `PairCaloClustersPi0`, so its results are
+  those of the chain pairing + TRAPPIST; the JSON file also gives the AUC of TRAPPIST alone (`aucNotPaired`). With both
+  methods, the ROC curve of the BDT is drawn with that of TRAPPIST;
+- `evaluation_energy_bins`: intervals of true energy of the evaluation (GeV, default `[0, 2, 5, 10, 20, 40, 60, 80,
+  105]`); `working_points`: photon efficiencies of the working points (default `[0.8, 0.9, 0.95]`), i.e. the score
+  thresholds giving them on the whole evaluation sample, for which the photon and pi0 efficiencies are given vs
+  energy;
 - `clusters`: the cluster collections, one model each (default `[EMBCaloClusters, EMBCaloTopoClusters]`, the names
   expected by the reconstruction);
 - `energy_range`: range of the energy of the clusters (GeV, default `[0, 1000]`);
@@ -308,8 +338,10 @@ The script runs with the Python of the virtual environment of `pi0_photon_identi
 |---|---|
 | `photonid/models/bdt-photonid-weights-<clusters>.{onnx,txt}` | models (ONNX: for the reconstruction) |
 | `photonid/models/bdt-photonid-settings-<clusters>.json` | settings read by the reconstruction (input variables, training parameters), and how the model was made (`trainingInfo`: input files, numbers of clusters, AUC and pi0 efficiency at fixed photon efficiency, versions, git commit) |
-| `photonid/plots/bdt-photonid-*-<clusters>.pdf` | history of the training, importance of the inputs, BDT score, ROC curve, confusion matrices |
-| `photonid/logs/train_<clusters>.log` | logs |
+| `photonid/plots/bdt-photonid-*-<clusters>.pdf` | history of the training, importance of the inputs, BDT score, ROC curve, confusion matrices (on the test fraction of the training sample) |
+| `photonid/evaluation/{bdt-photonid,trappist}-performance-<clusters>.json` | `evaluate`: AUC, ROC curve, working points (score thresholds, pi0 efficiencies), photon and pi0 efficiencies and AUC vs true energy, input files |
+| `photonid/evaluation/plots/{bdt-photonid,trappist}-eval-*-<clusters>.pdf` | `evaluate`: score of photons and pi0s, ROC curve, efficiencies and AUC vs true energy |
+| `photonid/logs/{train,evaluate}_<clusters>.log` | logs |
 
 With `--runPhotonID` the reconstruction reads `bdt-photonid-{settings,weights}-EMBCalo{,Topo}Clusters.{json,onnx}` from
 the data folder: those of FCCSW, downloaded by the workflow, or, with `reco: data_from_workflow` including `photonid`,
@@ -372,7 +404,9 @@ options.
 | `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training` and `clusters` of `config/chain.yaml` |
 | `doMVATraining` (LightGBM, `mva_cluster_calibrations`) | `mva: targets: [train]` |
 | `test_calibration.py` in `mva_cluster_calibrations` | `mva: targets: [evaluate]` |
+| `doMVAEvaluationReco` (`workflow/run_all_chain.sh` only; `evaluate_calibration_reco.py` in `mva_cluster_calibrations`) | `mva: targets: [evaluate_reco]`, on the sample `clusters_smallSWcluster` |
 | `doPhotonIDTraining` (`workflow/run_all_chain.sh` only; `train_BDT.py` in `pi0_photon_identification/bdt`) | `photonid: targets: [train]`, on the sample `production` |
+| `doPhotonIDEvaluation` (`workflow/run_all_chain.sh` only; `evaluate_pid.py` in `pi0_photon_identification`) | `photonid: targets: [evaluate]`, on the sample `photonid_evaluation` |
 | `useTrainedModels` (`workflow/run_all_chain.sh` only) | `reco: data_from_workflow: [mva, photonid]` |
 
 | runParallel.py | sample parameters |
@@ -410,7 +444,7 @@ options.
   for all the collections of the simulation and of the reconstruction.
 - The geometry is read from `$K4GEO` inside the jobs, so Snakemake does not see its changes: after a change of the
   geometry, run again the steps that depend on it with `--forcerun <rule>` (e.g. `gdml`, `calibration_xml`,
-  `neighbour_map`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
+  `neighbour_map`, `ecal_barrel_geometry`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
 - The number of layers of the ECAL barrel is written in several scripts of ALLEGRO and FCC-config. When it changes,
   run `sampling_fractions/write_calibration_xml.py` by hand (without `--no-update`), as before. `geometry/material_scan.py`
   and the legacy scripts also assume `ALLEGRO_o1_v03`.

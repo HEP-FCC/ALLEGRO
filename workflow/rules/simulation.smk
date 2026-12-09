@@ -65,6 +65,9 @@ def sim_args(wc, input, threads):
         args += f" --compactFile $K4GEO/{DETECTOR_DIR}/DectEmptyMaster.xml {input.xml}"
     else:
         args += f" --compactFile $K4GEO/{DETECTOR}"
+    if as_bool(s.get("merge_calo_contributions", config.get("merge_calo_contributions", True))):
+        # one contribution per MCParticle in each calorimeter hit (see config.yaml)
+        args += " --action.mergeCaloContributions True"
     if s.get("drop_hits"):
         args += f" --steeringFile {input.steering}"
     return args + " " + s.get("sim_args", "")

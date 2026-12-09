@@ -3,11 +3,17 @@
 #
 # Produces in the data folder (<outdir>/data, or reco: data_folder:), i.e. the --dataFolder of the reconstruction:
 #   neighbours_map_<calorimeters>.root                         neighbours of each cell
-#   capacitances_*.root, endcap_capacitances.root, noise_capa_ecal{barrel,endcap}/
+#   ecalBarrelNumbersForNoise.json, logs/dryRunForNoise.log    geometry of the ECAL barrel for its noise
+#   capacitances_perSource_ecalbarrel.root, capacitances_ecalendcap.root, noise_capa_ecal{barrel,endcap}/
 #                                                              capacitances and electronics noise of the ECAL cells
 #   cellNoise_map_electronicsNoiseLevel_<calorimeters>.root    noise of each cell
 # and the symbolic links with the names expected by the reconstruction of FCC-config.
 #
+# The noise is made as by noise_maps/createNoiseMaps.sh of ALLEGRO, with which the files of the FCCSW web site (read by
+# the reconstruction) are made: the capacitances and the electronics noise of the ECAL barrel are calculated for the
+# simulated geometry, extracted from a dry run of ddsim and from the compact file of the ECAL barrel; the noise in
+# energy units uses the sampling fractions computed by the workflow with calibration: use: [sampling], otherwise those
+# of the reconstruction of FCC-config.
 # The scripts write their outputs, with fixed names, in the directory where they run, and read there the outputs
 # of the previous steps: all the jobs run in the data folder. As in geometry.smk, the geometry is read from $K4GEO
 # and its changes are not seen by Snakemake (use --forcerun, or remove the outputs).
@@ -19,16 +25,18 @@ NEIGHBOUR_MAPS = {
     "ecalE": "--ecalec",
     "ecalB_ecalE_hcalB_hcalE": "--ecalb --hcalb --ecalec --hcalec --link-calos --link-ecal --link-hcal",
 }
-# calorimeters (--subdetectors of noise_maps/noise_map.py) of each noise map
-_ECAL_NOISE_MAP = "ecalB_ECalBarrelModuleThetaMerged_ecalE_ECalEndcapTurbine"
-_CALO_NOISE_MAP = _ECAL_NOISE_MAP + "_hcalB_HCalBarrelReadout_hcalE_HCalEndcapReadout"
+# calorimeters (--subdetectors of noise_maps/noise_map.py) of each noise map: the maps read by the reconstruction (ECAL
+# barrel and ECAL endcap topo-clustering, topo-clustering of the whole calorimeter)
+_ECALB_NOISE_MAP = "ecalB_ECalBarrelModuleThetaMerged"
+_ECALE_NOISE_MAP = "ecalE_ECalEndcapTurbine"
+_CALO_NOISE_MAP = f"{_ECALB_NOISE_MAP}_{_ECALE_NOISE_MAP}_hcalB_HCalBarrelReadout_hcalE_HCalEndcapReadout"
 NOISE_MAPS = {
-    _ECAL_NOISE_MAP: "ecalb ecale",
+    _ECALB_NOISE_MAP: "ecalb",
+    _ECALE_NOISE_MAP: "ecale",
     _CALO_NOISE_MAP: "ecalb ecale hcalb hcale",
 }
-# symbolic links {link: file} with the names expected by the reconstruction (the ECAL barrel and endcap
-# topo-clustering can both use the combined ECAL noise map, since the noise tool indexes the cells by cellID),
-# and to the electronics noise of the cells, needed with --addNoise
+# symbolic links {link: file} with the names expected by the reconstruction (the maps of the ECAL barrel and of the
+# whole calorimeter have already them), and to the electronics noise of the cells, needed with --addNoise
 NEIGHBOUR_LINKS = {
     "neighbours_map_ecalB_thetamodulemerged.root": "neighbours_map_ecalB.root",
     "neighbours_map_ecalE_turbine.root": "neighbours_map_ecalE.root",
@@ -36,9 +44,8 @@ NEIGHBOUR_LINKS = {
         "neighbours_map_ecalB_ecalE_hcalB_hcalE.root",
 }
 NOISE_LINKS = {
-    "cellNoise_map_electronicsNoiseLevel_ecalB_thetamodulemerged.root": f"cellNoise_map_electronicsNoiseLevel_{_ECAL_NOISE_MAP}.root",
-    "cellNoise_map_endcapTurbine_electronicsNoiseLevel.root": f"cellNoise_map_electronicsNoiseLevel_{_ECAL_NOISE_MAP}.root",
-    "elecNoise_ecalBarrelFCCee_theta.root": "noise_capa_ecalbarrel/elecNoise_ecalBarrelFCCee_theta.root",
+    "cellNoise_map_endcapTurbine_electronicsNoiseLevel.root": f"cellNoise_map_electronicsNoiseLevel_{_ECALE_NOISE_MAP}.root",
+    "elecNoise_ecalbarrel.root": "noise_capa_ecalbarrel/elecNoise_ecalbarrel.root",
     "elecNoise_ecalendcap.root": "noise_capa_ecalendcap/elecNoise_ecalendcap.root",
 }
 DATA_LINKS = {**NEIGHBOUR_LINKS, **NOISE_LINKS}
@@ -67,54 +74,72 @@ rule neighbour_map:
         "k4run {ALLEGRO_DIR}/neighbor_maps/neighbours.py --detector {DETECTOR} {params.flags} &> $LOG"
 
 
-rule ecal_barrel_capacitances:
-    # capacitances of the cells of the ECAL barrel (analytical model, no geometry needed), with some plots
+rule ecal_barrel_geometry:
+    # Numbers of the simulated ECAL barrel used for its capacitances and noise (radii, planes, inclination, absorber and
+    # PCB thicknesses, active material, from a dry run of ddsim without events; lengths of the layers and merging of the
+    # cells, from the compact file of the ECAL barrel)
     output:
-        f"{DATA_DIR}/capacitances_perSource_ecalBarrelFCCee_theta_update2025.root",
-        expand(f"{DATA_DIR}/capa_{{source}}_update2025.{{ext}}", source=["detector", "shield", "trace"], ext=["pdf", "png"]),
+        json=f"{DATA_DIR}/ecalBarrelNumbersForNoise.json",
+        dryrun=f"{DATA_DIR}/logs/dryRunForNoise.log",
+    log:
+        f"{DATA_DIR}/logs/ecal_barrel_geometry.log",
+    benchmark:
+        f"{DATA_DIR}/benchmarks/ecal_barrel_geometry.tsv"
+    resources:
+        mem_mb=8000,
+    shell:
+        "LOG=$(realpath -m {log}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
+        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
+        "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
+        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json &> $LOG"
+
+
+rule ecal_barrel_capacitances:
+    # capacitances of the cells of the ECAL barrel (traces, shields, detector), with some plots
+    input:
+        geometry=rules.ecal_barrel_geometry.output.json,
+    output:
+        f"{DATA_DIR}/capacitances_perSource_ecalbarrel.root",
+        expand(f"{DATA_DIR}/capa_{{source}}.{{ext}}", source=["detector", "shield", "trace"], ext=["pdf", "png"]),
     log:
         f"{DATA_DIR}/logs/ecal_barrel_capacitances.log",
     shell:
-        "LOG=$(realpath {log}); cd {DATA_DIR}; "
-        "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_theta_update2025.py &> $LOG"
+        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
+        "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json &> $LOG"
 
 
 def ecal_barrel_noise_sf(wc):
     """The electronics noise in energy units depends on the sampling fractions: those computed by the workflow
-    with calibration: use: [sampling], otherwise those written in the script"""
+    with calibration: use: [sampling], otherwise those of the reconstruction of FCC-config (read by the script)"""
     return [SF_JSON] if "sampling" in CALIB_USE else []
 
 
 rule ecal_barrel_noise:
-    # Electronics noise of the cells of the ECAL barrel, from their capacitances. The script has the sampling
-    # fractions in its code: to use others, the job runs a copy of it where they are replaced.
+    # Electronics noise of the cells of the ECAL barrel, from their capacitances (ENC of the preamplifier vs capacitance,
+    # charge per MeV from the sampling fractions and the active material)
     input:
         capacitances=rules.ecal_barrel_capacitances.output[0],
+        geometry=rules.ecal_barrel_geometry.output.json,
         # an input function can return an empty list: the rule then has no such input
         sf=ecal_barrel_noise_sf,
     output:
-        f"{DATA_DIR}/noise_capa_ecalbarrel/elecNoise_ecalBarrelFCCee_theta.root",
-        f"{DATA_DIR}/noise_capa_ecalbarrel/capacitances_ecalBarrelFCCee_theta.root",
+        f"{DATA_DIR}/noise_capa_ecalbarrel/elecNoise_ecalbarrel.root",
+        f"{DATA_DIR}/noise_capa_ecalbarrel/capacitances_ecalbarrel.root",
     log:
         f"{DATA_DIR}/logs/ecal_barrel_noise.log",
     params:
-        script=ALLEGRO_DIR / "noise_maps" / "create_noise_file_chargePreAmp_theta_update2025.py",
-        script_copy="noise_capa_ecalbarrel/create_noise_file_chargePreAmp_theta_update2025.py",
         # absolute path, since the job changes directory
-        sf=lambda wc, input: os.path.abspath(input.sf[0]) if input.sf else "",
+        sf=lambda wc, input: f"--sampling-fractions {os.path.abspath(input.sf[0])}" if input.sf else "",
     shell:
-        "LOG=$(realpath {log}); cd {DATA_DIR}; SCRIPT={params.script}; "
-        "if [ -n '{params.sf}' ]; then "
-        "  SCRIPT={params.script_copy}; "
-        "  python {WORKFLOW_DIR}/scripts/calibration_constants.py set-sf {params.script} $SCRIPT --name SFfcc --sf {params.sf} &> $LOG; "
-        "fi; "
-        "python -u $SCRIPT >> $LOG 2>&1"
+        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
+        "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json "
+        "{params.sf} &> $LOG"
 
 
 rule ecal_endcap_noise:
     # capacitances and electronics noise of the cells of the ECAL endcap
     output:
-        capacitances=f"{DATA_DIR}/endcap_capacitances.root",
+        capacitances=f"{DATA_DIR}/capacitances_ecalendcap.root",
         noise=f"{DATA_DIR}/noise_capa_ecalendcap/elecNoise_ecalendcap.root",
     log:
         f"{DATA_DIR}/logs/ecal_endcap_noise.log",
@@ -123,7 +148,7 @@ rule ecal_endcap_noise:
     resources:
         mem_mb=4000,
     shell:
-        "LOG=$(realpath {log}); cd {DATA_DIR}; "
+        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalendcap_simple.py {DETECTOR} &> $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalendcap.py {DETECTOR} >> $LOG 2>&1"
 

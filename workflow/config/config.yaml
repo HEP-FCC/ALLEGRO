@@ -21,6 +21,14 @@ keep_chunks: false
 # compact file of the full detector, relative to $K4GEO
 detector: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
 
+# Simulation: merge the hit contributions of the same MCParticle in each calorimeter hit (ddsim
+# --action.mergeCaloContributions, needs DD4hep with AIDASoft/DD4hep#1732). The energy deposited by each MCParticle in
+# each hit is kept, and the simulation files are smaller by a large factor. It can also be set in a sample (or in a
+# calibration sample), e.g. merge_calo_contributions: false to show the steps of the showers in an event display
+# (with sim_args: --enableDetailedShowerMode). Changing it makes Snakemake simulate again the existing samples (the
+# arguments of ddsim change), unless --rerun-triggers mtime is used.
+merge_calo_contributions: true
+
 reco:
   # detector version of the FCC-config reconstruction (FCC-config/FCCee/FullSim/ALLEGRO/ALLEGRO_<version>)
   detector_version: o1_v03
@@ -96,17 +104,29 @@ calibration:
     energies: [1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
     theta_range: [85, 95]
     events: 5000
+  # material scans: navigation tgeo (geometry/material_scan.py, with the drift chamber without its layers, i.e.
+  # without its wires: seconds) or geant4 (geometry/material_scan_g4.py, complete geometry: about 4 minutes and 7 GB of
+  # memory for the whole detector); with geant4, geantinos per interval of 0.1 in eta and seed of their directions
+  x0:
+    navigation: tgeo
+    events_per_bin: 200
+    seed: 12345
 
 # MVA calibration of the energy of the clusters (scripts of ALLEGRO/mva_cluster_calibrations, see rules/mva.smk)
 mva:
   # steps to run:
-  #   train       BDT of each cluster collection, trained on training_sample   <outdir>/mva/models
-  #   evaluate    response and resolution vs energy on evaluation_sample       <outdir>/mva/{plots,data}
+  #   train          BDT of each cluster collection, trained on training_sample   <outdir>/mva/models
+  #   evaluate       response and resolution vs energy on evaluation_sample, with the models applied in Python
+  #                                                                               <outdir>/mva/{plots,data}
+  #   evaluate_reco  response and resolution vs energy on reco_evaluation_sample, with the clusters calibrated in
+  #                  the reconstruction (by the models it uses)                   <outdir>/mva/evaluation_reco
   targets: []
   # reconstructed samples (names in samples:) for the training (continuous energy spectrum, e.g. energy_range)
-  # and for the evaluation (fixed energies in MeV, one particle type and one angle, merge_reco: true)
+  # and for the evaluations (fixed energies in MeV, one particle type and one angle, merge_reco: true; the sample of
+  # evaluate_reco is reconstructed with reco_args: --calibrateClusters)
   training_sample: null
   evaluation_sample: null
+  reco_evaluation_sample: null
   # cluster collections to calibrate (EMB...: barrel, EMEC...: endcap)
   clusters: [EMBCaloClusters]
   # use also theta and the position in the cell as inputs, besides the cluster energy and the energy fractions of the
@@ -128,13 +148,24 @@ mva:
 photonid:
   # steps to run:
   #   train       BDT of each cluster collection, trained on training_sample   <outdir>/photonid/{models,plots}
+  #   evaluate    performance on evaluation_sample, with the score computed in the reconstruction (by the model it
+  #               uses)                                                        <outdir>/photonid/evaluation
   targets: []
-  # reconstructed sample (name in samples:) with photons and pi0s (particles: [gamma, pi0])
+  # reconstructed samples (names in samples:) with photons and pi0s (particles: [gamma, pi0]) for the training and
+  # for the evaluation (another sample, reconstructed with reco_args: --runPhotonID)
   training_sample: null
+  evaluation_sample: null
+  # methods evaluated: bdt (the photon ID above) and/or trappist (TRAPPIST, with the models of FCCSW, not trained here;
+  # the evaluation sample must then also be reconstructed with --reconstructPi0s true --runTRAPPIST)
+  evaluation_methods: [bdt]
   # cluster collections (the names expected by the reconstruction: EMBCaloClusters and EMBCaloTopoClusters)
   clusters: [EMBCaloClusters, EMBCaloTopoClusters]
   # range of the energy of the leading cluster of the events used (GeV)
   energy_range: [0, 1000]
+  # evaluation: edges of the intervals of true energy (GeV), and photon efficiencies of the working points (the score
+  # thresholds giving these efficiencies on the whole evaluation sample)
+  evaluation_energy_bins: [0, 2, 5, 10, 20, 40, 60, 80, 105]
+  working_points: [0.8, 0.9, 0.95]
   # device for the training (cpu or gpu), threads and memory of the jobs, seed of the split in training and test
   # samples, optional JSON file with the parameters of the LightGBM training (instead of those of the script)
   device: cpu
@@ -142,8 +173,9 @@ photonid:
   mem_mb: 16000
   split_seed: 12345
   training_params: null
-  # directory of train_BDT.py (null: ALLEGRO/pi0_photon_identification/bdt) and Python of the virtual environment with
-  # LightGBM and ONNX (null: venv/bin/python of that directory if it exists, otherwise that of mva: python)
+  # directory of train_BDT.py (null: ALLEGRO/pi0_photon_identification/bdt; evaluate_pid.py is in the one above) and
+  # Python of the virtual environment with LightGBM and ONNX (null: venv/bin/python of that directory if it exists,
+  # otherwise that of mva: python)
   scripts: null
   python: null
 

@@ -32,6 +32,9 @@
 #   threads             threads of each ddsim job
 #   drop_hits           detectors whose hits are not saved
 #   sim_args            extra arguments of ddsim
+#   merge_calo_contributions
+#                       merge the calorimeter hit contributions of the same MCParticle (default: the global
+#                       merge_calo_contributions, true, see config.yaml)
 #   seed                seed of the first job is seed+1 (default: different for each sample; 0 = as runParallel.py with initialSeed = 0)
 #   reco                run the reconstruction (default false)
 #   sim_from            reconstruct the simulation of another sample
@@ -56,12 +59,23 @@ calibration:
   targets: [gdml, xml, x0, neighbours, noise, sampling, upstream]
   use: []
 
-# MVA calibration of the clusters (doMVATraining), trained on the sample training and evaluated on clusters
+# MVA calibration of the clusters (doMVATraining), trained on the sample training and evaluated on clusters (models
+# applied in Python) and on clusters_smallSWcluster (the same events, calibrated in the reconstruction)
 mva:
-  targets: [train, evaluate]
+  targets: [train, evaluate, evaluate_reco]
   training_sample: training
   evaluation_sample: clusters
+  reco_evaluation_sample: clusters_smallSWcluster
   device: cpu
+
+# photon ID: performance on the independent sample photonid_evaluation, with the scores computed in its reconstruction
+# by the BDT (here the models of FCCSW; with photonid: targets: [train, evaluate] and reco: data_from_workflow:
+# [photonid] the models trained on production) and by TRAPPIST (models of FCCSW)
+photonid:
+  targets: [evaluate]
+  training_sample: production
+  evaluation_sample: photonid_evaluation
+  evaluation_methods: [bdt, trappist]
 
 # detectors whose hits are not saved in the large productions (as in runParallel.py --simprod)
 _drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
@@ -101,6 +115,15 @@ samples:
     events: 100000
     drop_hits: *drop_hits
     reco: true
+  # photons and pi0s for the evaluation of the photon ID, independent of the training sample (production), reconstructed
+  # with the MVA calibration, the photon ID (BDT) and TRAPPIST (which needs the reconstruction of resolved pi0s)
+  photonid_evaluation:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    events: 20000
+    drop_hits: *drop_hits
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID --reconstructPi0s true --runTRAPPIST"
   # Z->qq (q = u, d) events generated with Pythia8
   zqq:
     generator: pythia8

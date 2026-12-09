@@ -115,6 +115,13 @@ def sample_cfg(name):
     return s
 
 
+def as_bool(value):
+    """Boolean value of the configuration: --config on the command line gives strings (e.g. merge_calo_contributions=false)"""
+    if isinstance(value, str):
+        return value.strip().lower() not in ("no", "false", "f", "n", "0", "off", "")
+    return bool(value)
+
+
 def fmt(x):
     return f"{x:g}"
 

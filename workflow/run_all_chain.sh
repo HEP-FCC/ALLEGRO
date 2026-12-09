@@ -33,8 +33,14 @@
 # - doPhotonIDTraining (not in utils/run_all_chain.sh) trains the photon ID BDT with
 #   ALLEGRO/pi0_photon_identification/bdt/train_BDT.py on the photons and pi0s of doProductionReco: models and plots in
 #   $runname/photonid/{models,plots}; the sample is produced and reconstructed if needed;
+# - doMVAEvaluationReco (not in utils/run_all_chain.sh) evaluates the MVA calibration applied in the reconstruction of
+#   doClustersWithCalibrations (response and resolution vs energy): results in $runname/mva/evaluation_reco;
+# - doPhotonIDEvaluation (not in utils/run_all_chain.sh) evaluates the photon ID (BDT and TRAPPIST, with the models of
+#   FCCSW for TRAPPIST) on an independent sample of photons and pi0s (photonid_evaluation), reconstructed with the MVA
+#   calibration, the photon ID and TRAPPIST: results in $runname/photonid/evaluation;
 # - with useTrainedModels=1 the reconstruction of doClustersWithCalibrations uses the MVA calibration and the photon
-#   ID trained here (doMVATraining, doPhotonIDTraining) instead of those of FCCSW (reco: data_from_workflow).
+#   ID trained here (doMVATraining, doPhotonIDTraining) instead of those of FCCSW (reco: data_from_workflow), also
+#   in the sample of doPhotonIDEvaluation.
 
 # runname="paper_LArPb"
 runname="test"
@@ -46,6 +52,9 @@ xmlfileECal=ECalBarrel_thetamodulemerged
 
 # number of threads of each ddsim job
 nThreads=8
+# merge the calorimeter hit contributions of the same MCParticle in the simulation (much smaller files; 0 e.g. for the
+# event displays of the shower hits)
+mergeCaloContributions=1
 
 # create GDML for event display
 doGDML=0
@@ -72,14 +81,18 @@ mvaDevice=cpu
 doClustersForMVAEvaluation=0
 # evaluate the energy MVA calibration (response and resolution vs energy)
 doMVAEvaluation=0
+# evaluate the energy MVA calibration applied in the reconstruction of doClustersWithCalibrations
+doMVAEvaluationReco=0
 # produce clusters adding also output of MVA calibration and photonID tool
 doClustersWithCalibrations=0
 # train the photon ID BDT (LightGBM, with ALLEGRO/pi0_photon_identification/bdt; device: cpu or gpu) on the photons
 # and pi0s of the production sample (doProductionSim, doProductionReco)
 doPhotonIDTraining=0
 photonIDDevice=cpu
+# evaluate the photon ID (score computed in the reconstruction) on an independent sample of photons and pi0s
+doPhotonIDEvaluation=0
 # use the MVA calibration and the photon ID trained here (doMVATraining, doPhotonIDTraining) in the reconstruction of
-# doClustersWithCalibrations, instead of the models of FCCSW
+# doClustersWithCalibrations and doPhotonIDEvaluation, instead of the models of FCCSW
 useTrainedModels=0
 
 doSimulation=0
@@ -134,8 +147,10 @@ use=()
 mvatargets=()
 (( doMVATraining > 0 )) && mvatargets+=(train)
 (( doMVAEvaluation > 0 )) && mvatargets+=(evaluate)
+(( doMVAEvaluationReco > 0 )) && mvatargets+=(evaluate_reco)
 photonidtargets=()
 (( doPhotonIDTraining > 0 )) && photonidtargets+=(train)
+(( doPhotonIDEvaluation > 0 )) && photonidtargets+=(evaluate)
 datafromworkflow=()
 (( useTrainedModels > 0 && doMVATraining > 0 )) && datafromworkflow+=(mva)
 (( useTrainedModels > 0 && doPhotonIDTraining > 0 )) && datafromworkflow+=(photonid)
@@ -146,6 +161,7 @@ cat > $config <<EOF
 outdir: $runname
 detector: $xmldir/$xmlfileFullDet.xml
 keep_chunks: $keepChunks
+merge_calo_contributions: $(yesno $mergeCaloContributions)
 reco:
   data_folder: data
   maps: $(yesno $makeMaps)
@@ -169,10 +185,13 @@ mva:
   targets: [$(IFS=,; echo "${mvatargets[*]}")]
   training_sample: training
   evaluation_sample: clusters
+  reco_evaluation_sample: clusters_smallSWcluster
   device: $mvaDevice
 photonid:
   targets: [$(IFS=,; echo "${photonidtargets[*]}")]
   training_sample: production
+  evaluation_sample: photonid_evaluation
+  evaluation_methods: [bdt, trappist]
   device: $photonIDDevice
 sample_defaults:
   threads: $nThreads
@@ -200,7 +219,7 @@ if (( doClustersForMVATraining > 0 || doMVATraining > 0 )); then
     reco: true
 EOF
 fi
-if (( doClustersForMVAEvaluation > 0 || doMVAEvaluation > 0 || doClustersWithCalibrations > 0 )); then
+if (( doClustersForMVAEvaluation > 0 || doMVAEvaluation > 0 || doClustersWithCalibrations > 0 || doMVAEvaluationReco > 0 )); then
     # runParallel.py --nEvt 5000 --particles gamma --energies 300 ... 100000 --clusters
     # (only simulated if the clusters with calibrations are made without the clusters for the evaluation)
     add_sample <<EOF
@@ -211,7 +230,7 @@ if (( doClustersForMVAEvaluation > 0 || doMVAEvaluation > 0 || doClustersWithCal
     reco: $(yesno $((doClustersForMVAEvaluation + doMVAEvaluation)))
 EOF
 fi
-if (( doClustersWithCalibrations > 0 )); then
+if (( doClustersWithCalibrations > 0 || doMVAEvaluationReco > 0 )); then
     # runParallel.py ... --clusters --simInput $runname/clusters --calibrateClusters --runPhotonID
     add_sample <<EOF
   clusters_smallSWcluster:
@@ -240,6 +259,19 @@ if (( doProductionSim > 0 || doProductionReco > 0 || doPhotonIDTraining > 0 )); 
     events: 100000
     drop_hits: *drop_hits
     reco: $(yesno $((doProductionReco + doPhotonIDTraining)))
+EOF
+fi
+if (( doPhotonIDEvaluation > 0 )); then
+    # photons and pi0s independent of the production sample, reconstructed with the MVA calibration, the photon ID and
+    # TRAPPIST (which needs the reconstruction of resolved pi0s)
+    add_sample <<EOF
+  photonid_evaluation:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    events: 20000
+    drop_hits: *drop_hits
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID --reconstructPi0s true --runTRAPPIST"
 EOF
 fi
 (( nsamples == 0 )) && echo "  {}" >> $config

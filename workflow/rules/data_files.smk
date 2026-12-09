@@ -65,11 +65,21 @@ def reco_option_enabled(args, option):
     return enabled
 
 
+def sample_reco_args(name):
+    """Arguments of run_digi_reco.py for the reconstruction of a sample: reco: args, then reco_args of the sample"""
+    return RECO_CFG.get("args", "") + " " + sample_cfg(name).get("reco_args", "")
+
+
+def sample_reco_option(name, option):
+    """Whether a boolean option of run_digi_reco.py (e.g. runPhotonID) is enabled in the reconstruction of a sample"""
+    return reco_option_enabled(sample_reco_args(name), option)
+
+
 def reco_data_files(wc):
     """Files of the data folder of the workflow needed by the options of the reconstruction of a sample (see above)"""
     if not (RECO_CFG.get("maps") and reco_data_folder(wc.sample) == os.path.abspath(DATA_DIR) + "/"):
         return []
-    args = RECO_CFG.get("args", "") + " " + sample_cfg(wc.sample).get("reco_args", "")
+    args = sample_reco_args(wc.sample)
     files = [f for option, names in RECO_DATA_FILES.items() if reco_option_enabled(args, option) for f in names]
     files += RECO_CFG.get("data_files") or []
     return sorted(f"{DATA_DIR}/{f}" for f in set(files))

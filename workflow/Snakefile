@@ -44,15 +44,16 @@
 #
 #   geometry.smk     gdml, calibration_xml (compact files of the ECAL barrel for the calibration),
 #                    material_scan -> material_plots (X0 plots)
-#   maps.smk         neighbour_map; ecal_barrel_capacitances -> ecal_barrel_noise, ecal_endcap_noise
-#                    -> noise_map; data_link (names expected by the reconstruction)
+#   maps.smk         neighbour_map; ecal_barrel_geometry -> ecal_barrel_capacitances -> ecal_barrel_noise,
+#                    ecal_endcap_noise -> noise_map; data_link (names expected by the reconstruction)
 #   calibration.smk  sampling fractions and upstream/downstream corrections of the ECAL barrel, from
 #                    electrons simulated (by the same rule simulate) in the ECAL barrel alone
 #
 # and, after the reconstruction of their training samples, the ML models of the clusters:
 #
-#   mva.smk          MVA calibration of the energy of the clusters (training and evaluation)
-#   photonid.smk     photon ID (photon/pi0 discrimination) of the clusters
+#   mva.smk          MVA calibration of the energy of the clusters (training, evaluation in Python and in the
+#                    reconstruction)
+#   photonid.smk     photon ID (photon/pi0 discrimination) of the clusters (training, evaluation on another sample)
 #   data_files.smk   models and other files of the data folder needed by the reconstruction: downloaded from FCCSW,
 #                    or links to the models trained by the workflow (reco: data_from_workflow)
 #
@@ -65,7 +66,7 @@
 # Useful commands (all options are passed through run.sh to snakemake):
 #   run.sh -n --configfile X.yaml                 dry run: show the jobs that would be run
 #   run.sh -n -p --configfile X.yaml              ... also printing their shell commands
-#   run.sh --configfile X.yaml <file>             produce only <file> (and what it needs)
+#   run.sh <file> --configfile X.yaml             produce only <file> (and what it needs; targets before --configfile)
 #   run.sh --configfile X.yaml --dag | dot -Tpdf > dag.pdf    draw the graph of jobs
 #   run.sh --configfile X.yaml --summary          status of every output file
 # ---------------------------------------------------------------------------------------------------
