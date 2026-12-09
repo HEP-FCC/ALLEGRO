@@ -279,8 +279,12 @@ fi
 if (( ${#targets[@]} > 0 || ${#mvatargets[@]} > 0 || ${#photonidtargets[@]} > 0 || nsamples > 0 )); then
     echo "Running the workflow for the calibration steps [${targets[*]}], the MVA steps [${mvatargets[*]}], the photon ID steps [${photonidtargets[*]}] and $nsamples samples..."
     log=$runname/log/workflow.log
-    # printf %q quotes the options, e.g. --config 'calibration={...}', since exec_cmd evaluates the command
-    exec_cmd "$workflowdir/run.sh --configfile $config $(printf '%q ' "$@")" "$log"
+    # printf %q quotes the options, e.g. --config 'calibration={...}', since exec_cmd evaluates the command (only if
+    # there are options: without arguments printf %q gives '', an empty argument, which Snakemake would take as a
+    # second configuration file after --configfile)
+    options=""
+    (( $# > 0 )) && options=$(printf '%q ' "$@")
+    exec_cmd "$workflowdir/run.sh --configfile $config $options" "$log"
     # dry run: print the number of jobs of each rule
     for arg in "$@"; do
 	if [ "$arg" = "-n" ] || [ "$arg" = "--dry-run" ] || [ "$arg" = "--dryrun" ]; then
