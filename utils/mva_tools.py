@@ -5,7 +5,7 @@
 # Functions shared by the scripts that train and evaluate the MVA calibration of the clusters (mva_cluster_calibrations)
 # and the photon ID (pi0_photon_identification):
 #   - names of the shape parameters of a cluster collection, from the metadata of a file (getMetaData.sh)
-#   - true energy of the particle of the gun
+#   - true energy and direction of the particle of the gun
 #   - energy resolution: fit functions, Gaussian fit of the response E_cl/E_true - 1 at a fixed energy, fit of the
 #     resolution vs energy
 #   - efficiencies and results written to JSON
@@ -47,17 +47,24 @@ MC_BRANCHES = ['MCParticles/MCParticles.generatorStatus', 'MCParticles/MCParticl
                'MCParticles/MCParticles.mass']
 
 
-def true_energies(arr):
-    """Energy (GeV) of the particle of the gun, i.e. the first generated particle (generator status 1), in each event
-    of the arrays read with uproot (library='np') from the branches MC_BRANCHES"""
+def true_kinematics(arr):
+    """Energy (GeV), theta and phi (rad) of the particle of the gun, i.e. the first generated particle (generator
+    status 1), in each event of the arrays read with uproot (library='np') from the branches MC_BRANCHES"""
     status = arr['MCParticles/MCParticles.generatorStatus']
     px, py, pz = (arr[f'MCParticles/MCParticles.momentum.{c}'] for c in 'xyz')
     mass = arr['MCParticles/MCParticles.mass']
-    energies = np.zeros(len(status))
+    energies, thetas, phis = np.zeros(len(status)), np.zeros(len(status)), np.zeros(len(status))
     for i in range(len(status)):
         ip = int(np.argmax(status[i] == 1)) if len(status[i]) else 0
         energies[i] = np.sqrt(px[i][ip]**2 + py[i][ip]**2 + pz[i][ip]**2 + mass[i][ip]**2)
-    return energies
+        thetas[i] = np.arctan2(np.hypot(px[i][ip], py[i][ip]), pz[i][ip])
+        phis[i] = np.arctan2(py[i][ip], px[i][ip])
+    return energies, thetas, phis
+
+
+def true_energies(arr):
+    """Energy (GeV) of the particle of the gun in each event (see true_kinematics)"""
+    return true_kinematics(arr)[0]
 
 
 # -------------------------------------------------------------------------------------------
@@ -94,6 +101,16 @@ def response_fit_range(egev, nsigma=5, nbins=100):
     (10%/E + 2%) around 0"""
     res = sqrt(0.1 * 0.1 / egev / egev + 0.02 * 0.02)
     return -nsigma * res, nsigma * res, nbins
+
+
+def angle_fit_range(delta, nsigma=5, nbins=100):
+    """Range and bins of the fit of the difference delta between the reconstructed and the true angle: nsigma times
+    a robust estimate of the resolution (1.4826 times the median absolute deviation) around the median"""
+    med = np.median(delta)
+    res = 1.4826 * np.median(np.abs(delta - med))
+    if res <= 0:
+        res = np.std(delta) if np.std(delta) > 0 else 1e-3
+    return med - nsigma * res, med + nsigma * res, nbins
 
 
 def fit_response(de_over_e, xmin, xmax, nbins, ax=None, label=None, color=None):

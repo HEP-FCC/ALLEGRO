@@ -55,6 +55,10 @@ doMVATraining=0
 doClustersForMVAEvaluation=0
 # produce clusters adding also output of MVA calibration and photonID tool
 doClustersWithCalibrations=0
+# energy, theta and phi resolutions and responses of the photon clusters of doClustersForMVAEvaluation (clusters)
+# and, if they exist, of doClustersWithCalibrations (clusters_smallSWcluster, before and after the MVA calibration
+# applied in the reconstruction), with mva_cluster_calibrations/evaluate_calibration_reco.py
+doComputeResolutions=0
 
 
 
@@ -411,6 +415,17 @@ fi
 
 if (( $doClustersWithCalibrations > 0)); then
     python -u runParallel.py -j $nThreads --outDir $runname/clusters_smallSWcluster --nEvt 5000 --particles gamma --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 --clusters --simInput $runname/clusters --calibrateClusters --runPhotonID
+fi
+
+# Resolutions and responses of the clusters produced in the previous steps (photons at 90 degrees), in
+# $runname/resolutions/{clusters,clusters_calibrated}: JSON file with the results, plots of the fits at each energy and
+# vs energy, comparison of the sliding-window and topo clusters
+if (( $doComputeResolutions > 0 )); then
+    resolEnergies="300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000"
+    exec_cmd "python -u ../ALLEGRO/mva_cluster_calibrations/evaluate_calibration_reco.py --input-pattern '$runname/clusters/reconstruction_energy_{energy}_theta_90_particle_gamma.root' --energies $resolEnergies --clusters EMBCaloClusters EMBCaloTopoClusters --outdir $runname/resolutions/clusters --label clusters" "$runname/log/computeResolutions.log"
+    if [ -d $runname/clusters_smallSWcluster ]; then
+        exec_cmd "python -u ../ALLEGRO/mva_cluster_calibrations/evaluate_calibration_reco.py --input-pattern '$runname/clusters_smallSWcluster/reconstruction_energy_{energy}_theta_90_particle_gamma.root' --energies $resolEnergies --clusters EMBCaloClusters EMBCaloTopoClusters --outdir $runname/resolutions/clusters_calibrated --label clusters_calibrated" "$runname/log/computeResolutions.log" append
+    fi
 fi
 
 # Generic simulation and reconstruction jobs

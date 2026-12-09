@@ -87,6 +87,14 @@ calibration, and the fit of the resolution vs energy, in `<outdir>/<label>_reco.
 `<outdir>/plots`. With `--compare`, the results of `test_calibration.py` (same model, same events) are shown in the
 plots vs energy: the two must agree.
 
+The same script also gives the theta and phi resolutions and responses of the clusters (Gaussian fits of
+`theta_cl - theta_true` and `phi_cl - phi_true`, in mrad, fitted vs energy), and compares the cluster collections
+(e.g. sliding-window and topo clusters) in the same plots (`resolution_and_response_vs_energy_reco.pdf`,
+`angular_resolution_vs_energy_reco.pdf`). On files reconstructed without `--calibrateClusters` (e.g. those of
+`doClustersForMVAEvaluation` in `../utils/run_all_chain.sh`) only the clusters before the calibration are evaluated.
+In `../utils/run_all_chain.sh`, `doComputeResolutions` runs it on the clusters of `doClustersForMVAEvaluation` and
+`doClustersWithCalibrations`.
+
 The plot comparing the energy resolution for LAr+Pb and LKr+W barrel ECAL for the ALLEGRO paper was done as follows:
 * extract sampling fractions for the two scenarios, using options `doCalibrationFiles` and `doSamplingFractions` in file [run_all_chain.sh](https://github.com/HEP-FCC/ALLEGRO/blob/main/utils/run_all_chain.sh) as described [here](https://github.com/HEP-FCC/ALLEGRO/sampling_fractions/README.md)
 * simulate and reconstruct events for training, using option `doClustersForMVATraining` in file [run_all_chain.sh](https://github.com/HEP-FCC/ALLEGRO/blob/main/utils/run_all_chain.sh)
