@@ -64,6 +64,13 @@ and the ALLEGRO repository inside it:
 source /cvmfs/sw-nightlies.hsf.org/key4hep/setup.sh "$@"
 ```
 
+One can also setup the directory with
+```bash
+git clone ssh://git@gitlab.cern.ch:7999/gmarchio/FCC-scripts.git
+<uncomment packages that you want to download locally in FCC-scripts/packages.txt>
+source FCC-scripts/bootstrap.sh
+```
+
 The work area can also be another directory, given with `--config basedir=<directory>` (see
 [Reproducibility](#10-reproducibility)).
 
