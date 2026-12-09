@@ -46,6 +46,11 @@ if initialSeed != 0:
 
 saveRawHitInfo = False    # save or not G4 hit info (E/time/position)
 
+# merge in ddsim the hit contributions of the same MCParticle in each calorimeter hit (needs DD4hep with
+# AIDASoft/DD4hep#1732): the energy deposited by each MCParticle in each hit is kept, the simulation files are much
+# smaller. False e.g. to show the steps of the showers in an event display (with saveRawHitInfo)
+mergeCaloContributions = True
+
 # number of cores of the local machine
 nCores = 64
 
@@ -86,6 +91,10 @@ def executeCmd(cmd):
 # extra ddsim argument to run it multi-threaded (Geant4 then also voxelises the geometry in parallel)
 def ddsimThreadsArg():
     return f" --numberOfThreads {nThreads}" if nThreads > 1 else ""
+
+# extra ddsim argument to merge the calorimeter hit contributions of the same MCParticle
+def ddsimMergeArg():
+    return " --action.mergeCaloContributions True" if mergeCaloContributions else ""
 
 # number of jobs to run in parallel
 def nParallelJobs(issim):
@@ -244,7 +253,7 @@ class SimulationJobProcessor(JobProcessor):
                 print(f"unmerged sim file already produced: {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root")
                 return True
         #
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMinRad} --gun.thetaMax {thetaMaxRad} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMinRad} --gun.thetaMax {thetaMaxRad} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.log"
         return executeCmd(cmd)
 
     # not sure we need to explicitly implement this?
@@ -341,7 +350,7 @@ class SamplingJobProcessor(JobProcessor):
             thetaMin = radians(self.thetaMin)
             thetaMax = radians(self.thetaMax)
             thetaStr = f"thetaMinMax_{thetaMin:.1f}_{thetaMax:.1f}"
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_calibration.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_calibration.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.log"
         result = executeCmd(cmd)
         if result.returncode != 0:
             return result
@@ -452,7 +461,7 @@ class UpstreamJobProcessor(JobProcessor):
         else:
             thetaMin = radians(85.)
             thetaMax = radians(95.)
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_upstream.xml &> {self.outdir}/log/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_upstream.xml &> {self.outdir}/log/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.log"
         result = executeCmd(cmd)
         if result.returncode != 0:
             print(result)
@@ -624,7 +633,7 @@ class SimulationProductionJobProcessor(ProductionJobProcessor):
             thetamin = radians(thetaMin)
             thetamax = radians(thetaMax)
             gunArgs = f"--enableGun --gun.distribution uniform --gun.momentumMin {energymin}*MeV --gun.momentumMax {energymax}*MeV --gun.thetaMin {thetamin} --gun.thetaMax {thetamax} --gun.particle {particle}"
-        cmd = f"ddsim {gunArgs} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} --dumpSteeringFile > {steeringScript}"
+        cmd = f"ddsim {gunArgs} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} --dumpSteeringFile > {steeringScript}"
         executeCmd(cmd)
 
         # hack steering file if we need to drop some collection
@@ -818,7 +827,7 @@ def run_production(jobProcessor, particles, nEvt, nEvtMaxPerJob, do_preprocess, 
 
 
 def main():
-    global nThreads
+    global nThreads, mergeCaloContributions
     # the jobs read module-level settings changed below (thetaMin, energyBins, hepmcGunArgs, ...):
     # they must be forked, not re-imported (default since Python 3.14 on Linux is forkserver)
     mp.set_start_method('fork')
@@ -827,6 +836,9 @@ def main():
     parser.add_argument('--nEvt', default=1000, type=int, help='number of events to process per point')
     parser.add_argument('-j', '--threads', default=nThreads, type=int,
                         help=f'number of threads of each ddsim job, must be a divisor of nCores={nCores}: the ddsim jobs are run nCores/threads at a time (default={nThreads})')
+    parser.add_argument('--mergeCaloContributions', default=mergeCaloContributions, action=argparse.BooleanOptionalAction,
+                        help='merge in ddsim the calorimeter hit contributions of the same MCParticle (much smaller simulation files; '
+                             '--no-mergeCaloContributions e.g. for event displays of the shower hits)')
     parser.add_argument('--energies', default=[], action='extend', nargs='*', type=int, help='energies to process')
     theta_group = parser.add_mutually_exclusive_group()
     theta_group.add_argument('--thetas', default=None, action='extend', nargs='*', type=int, help='thetas (in degrees) to process. If not supplied, will use 90 degrees')
@@ -885,6 +897,7 @@ def main():
     if args.threads < 1 or nCores % args.threads != 0:
         parser.error(f'--threads must be a divisor of nCores={nCores}')
     nThreads = args.threads
+    mergeCaloContributions = args.mergeCaloContributions
 
     global energyBins, hepmcGunArgs
     energyBins = args.energyBins
