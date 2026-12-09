@@ -72,6 +72,29 @@ python test_calibration.py --input-pattern 'clusters/reconstruction_energy_{ener
 `--theta-range MIN MAX` evaluates the performance only for particles with min(theta, 180 - theta) in [MIN, MAX)
 degrees, e.g. on samples with a flat theta distribution.
 
+`test_calibration.py` applies the model in Python to the clusters before the calibration. To evaluate instead the
+calibration applied in the reconstruction (`run_digi_reco.py --calibrateClusters`, i.e. `CalibrateCaloClusters`, which
+writes the collections `Calibrated<clusters>`), on samples at fixed energies:
+
+```
+python evaluate_calibration_reco.py --input-pattern 'clusters_calibrated/reconstruction_energy_{energy}_theta_90_particle_gamma.root' \
+    --energies 1000 10000 100000 --clusters EMBCaloClusters EMBCaloTopoClusters --outdir evaluation_reco \
+    [--compare data/calibration_with_fitparams.json]
+```
+It uses the same fits as `test_calibration.py` (from `../utils/mva_tools.py`, with the functions shared by the scripts
+of the MVAs: metadata of the files, read with `../utils/getMetaData.sh`, true energy, fits), and writes the response and the resolution before and after the
+calibration, and the fit of the resolution vs energy, in `<outdir>/<label>_reco.json` and in the plots of
+`<outdir>/plots`. With `--compare`, the results of `test_calibration.py` (same model, same events) are shown in the
+plots vs energy: the two must agree.
+
+The same script also gives the theta and phi resolutions and responses of the clusters (Gaussian fits of
+`theta_cl - theta_true` and `phi_cl - phi_true`, in mrad, fitted vs energy), and compares the cluster collections
+(e.g. sliding-window and topo clusters) in the same plots (`resolution_and_response_vs_energy_reco.pdf`,
+`angular_resolution_vs_energy_reco.pdf`). On files reconstructed without `--calibrateClusters` (e.g. those of
+`doClustersForMVAEvaluation` in `../utils/run_all_chain.sh`) only the clusters before the calibration are evaluated.
+In `../utils/run_all_chain.sh`, `doComputeResolutions` runs it on the clusters of `doClustersForMVAEvaluation` and
+`doClustersWithCalibrations`.
+
 The plot comparing the energy resolution for LAr+Pb and LKr+W barrel ECAL for the ALLEGRO paper was done as follows:
 * extract sampling fractions for the two scenarios, using options `doCalibrationFiles` and `doSamplingFractions` in file [run_all_chain.sh](https://github.com/HEP-FCC/ALLEGRO/blob/main/utils/run_all_chain.sh) as described [here](https://github.com/HEP-FCC/ALLEGRO/sampling_fractions/README.md)
 * simulate and reconstruct events for training, using option `doClustersForMVATraining` in file [run_all_chain.sh](https://github.com/HEP-FCC/ALLEGRO/blob/main/utils/run_all_chain.sh)

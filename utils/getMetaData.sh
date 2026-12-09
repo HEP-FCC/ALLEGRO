@@ -1,8 +1,10 @@
 #!/usr/bin/bash
 # print the names of the shower shape parameters of a cluster collection, stored in the metadata of a file
 # usage: getMetaData.sh <file> <cluster collection>
+# (with printMetaData.py, used by mva_tools.read_shape_parameter_names)
 # source the key4hep environment, or restore it if the caller saved it (e.g. the ALLEGRO workflow, which runs the
-# python scripts of this directory in the Key4hep environment without its python variables)
+# python scripts of mva_cluster_calibrations and pi0_photon_identification in the Key4hep environment without its
+# python variables)
 if [ -n "$KEY4HEP_SAVED_PYTHONPATH" ]; then
     export PYTHONPATH=$KEY4HEP_SAVED_PYTHONPATH LD_LIBRARY_PATH=$KEY4HEP_SAVED_LD_LIBRARY_PATH
 else

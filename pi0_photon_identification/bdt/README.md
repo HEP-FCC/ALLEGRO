@@ -11,8 +11,10 @@ source setup.sh
 ```
 
 Note: the code reads the name of the variables in the shapeParameters array from the file metadata using the Key4hep
-software: `getMetaData.sh` sets up the Key4hep nightlies from cvmfs (or uses the Key4hep environment saved by the caller
-in `KEY4HEP_SAVED_PYTHONPATH` and `KEY4HEP_SAVED_LD_LIBRARY_PATH`) and runs `printMetaData.py`.
+software: `../../utils/getMetaData.sh` sets up the Key4hep nightlies from cvmfs (or uses the Key4hep environment saved
+by the caller in `KEY4HEP_SAVED_PYTHONPATH` and `KEY4HEP_SAVED_LD_LIBRARY_PATH`) and runs `printMetaData.py`. The
+functions shared with the other scripts of the MVAs (metadata, true energy, fits, efficiencies) are in
+`../../utils/mva_tools.py`.
 
 ## Usage
 In a fresh shell, setup the environment:
@@ -31,6 +33,10 @@ training is reproducible. The models are written in `<outdir>/models`: `bdt-phot
 `bdt-photonid-settings-<clusters>.json` are the files read by the reconstruction (`PhotonIDTool`); the settings file
 also contains information about the training (`trainingInfo`: command, input files, number of clusters, performance,
 versions of the software and git commit of this code). The plots are written in `<outdir>/plots`.
+
+To evaluate the BDT on other reconstructed samples, independent of the training, with the score computed in the
+reconstruction (`PhotonIDTool`), use `../evaluate_pid.py` (see `../README.md`), with the Python environment of this
+directory.
 
 To compare the inclusive BDT and the 5 BDTs in 0-20, 20-40, 40-60, 60-80, 80-100 GeV ranges:
 ```
