@@ -81,8 +81,8 @@ def ecal_barrel_noise_sf(wc):
 
 
 rule ecal_barrel_noise:
-    # Electronics noise of the cells of the ECAL barrel, in three steps (as in noise_maps/createNoiseMaps.sh), each
-    # with its log:
+    # Electronics noise of the cells of the ECAL barrel, in three steps (as in noise_maps/createNoiseMaps.sh), one
+    # after the other in the same log, each starting with a line "=== <step>: <script>":
     # - numbers of the simulated ECAL barrel (radii, planes, inclination, absorber and PCB thicknesses, active
     #   material, from a dry run of ddsim without events; lengths of the layers and merging of the cells, from the
     #   compact file of the ECAL barrel);
@@ -102,9 +102,8 @@ rule ecal_barrel_noise:
         geometry=f"{DATA_DIR}/ecalBarrelNumbersForNoise.json",
         dryrun=f"{DATA_DIR}/logs/dryRunForNoise.log",
     log:
-        geometry=f"{DATA_DIR}/logs/ecal_barrel_geometry.log",
-        capacitances=f"{DATA_DIR}/logs/ecal_barrel_capacitances.log",
-        noise=f"{DATA_DIR}/logs/ecal_barrel_noise.log",
+        # the log of the dry run of ddsim is the output dryrun, read by getECalBarrelNumbersForNoise.py
+        f"{DATA_DIR}/logs/ecal_barrel_noise.log",
     benchmark:
         f"{DATA_DIR}/benchmarks/ecal_barrel_noise.tsv"
     resources:
@@ -113,15 +112,18 @@ rule ecal_barrel_noise:
         # absolute path, since the job changes directory
         sf=lambda wc, input: f"--sampling-fractions {os.path.abspath(input.sf[0])}" if input.sf else "",
     shell:
-        "LOGGEO=$(realpath -m {log.geometry}); LOGCAPA=$(realpath -m {log.capacitances}); "
-        "LOGNOISE=$(realpath -m {log.noise}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
+        "LOG=$(realpath -m {log}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
+        "echo '=== geometry: dry run of ddsim (log in {output.dryrun})' > $LOG; "
         "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
+        "echo '=== geometry: getECalBarrelNumbersForNoise.py' >> $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
-        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json &> $LOGGEO; "
+        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json >> $LOG 2>&1; "
+        "(echo; echo '=== capacitances: create_capacitance_file_ecalbarrel.py') >> $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalbarrel.py "
-        "--geometry ecalBarrelNumbersForNoise.json &> $LOGCAPA; "
+        "--geometry ecalBarrelNumbersForNoise.json >> $LOG 2>&1; "
+        "(echo; echo '=== noise: create_noise_file_ecalbarrel.py') >> $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json "
-        "{params.sf} &> $LOGNOISE"
+        "{params.sf} >> $LOG 2>&1"
 
 
 rule ecal_endcap_noise:

@@ -31,6 +31,9 @@
 #   events_per_job      events per simulation job (auto: as runParallel.py)
 #   threads             threads of each ddsim job
 #   drop_hits           detectors whose hits are not saved
+#   sim_steering, detailed_shower_mode, crossing_angle_boost
+#                       steering file of ddsim (default: that of FCC-config for the detector), detailed shower mode
+#                       (default false) and crossing angle boost (default: none for the particle guns), see config.yaml
 #   sim_args            extra arguments of ddsim
 #   merge_calo_contributions
 #                       merge the calorimeter hit contributions of the same MCParticle (default: the global

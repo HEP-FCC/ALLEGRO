@@ -25,9 +25,25 @@ detector: FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml
 # --action.mergeCaloContributions, needs DD4hep with AIDASoft/DD4hep#1732). The energy deposited by each MCParticle in
 # each hit is kept, and the simulation files are smaller by a large factor. It can also be set in a sample (or in a
 # calibration sample), e.g. merge_calo_contributions: false to show the steps of the showers in an event display
-# (with sim_args: --enableDetailedShowerMode). Changing it makes Snakemake simulate again the existing samples (the
+# (with detailed_shower_mode: true). Changing it makes Snakemake simulate again the existing samples (the
 # arguments of ddsim change), unless --rerun-triggers mtime is used.
 merge_calo_contributions: true
+
+# Simulation: steering file of ddsim, to which the workflow adds the settings below and the hit filters of drop_hits
+# (in <outdir>/<sample>/sim_steering.py). null: the steering file of FCC-config for the detector,
+# $FCCCONFIG/FullSim/ALLEGRO/<detector>/SteeringFile_<detector>.py (e.g. <detector> = ALLEGRO_o1_v03), which applies
+# the crossing angle boost (15 mrad), keeps all the hits of the drift chamber and sets the detailed shower mode;
+# another file (environment variables are expanded in the job); or false: the defaults of ddsim. The options on the
+# command line of ddsim (detector, particle gun, events, seed, ...) have precedence over the steering file. Like the
+# options below, it can also be set in a sample (or in a calibration sample).
+sim_steering: null
+# detailed shower mode of ddsim: the calorimeter hit contributions also have the PDG and the position of the step
+# (the first step, and the energy-weighted position, when merged with merge_calo_contributions). Not needed by the
+# reconstruction and the truth links (which use the MCParticle of the contributions); larger simulation files
+detailed_shower_mode: false
+# crossing angle boost of ddsim (rad). null: that of the steering file for the samples of a generator (pythia8,
+# whizard, hepmc_file), none for the particle guns (gun, displaced_photons, multiparticle_gun), as runParallel.py
+crossing_angle_boost: null
 
 reco:
   # detector version of the FCC-config reconstruction (FCC-config/FCCee/FullSim/ALLEGRO/ALLEGRO_<version>)

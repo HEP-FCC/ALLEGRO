@@ -244,6 +244,7 @@ The most used parameters of a sample (all of them are described at the top of `c
 | `reco_constants` | constants of the reconstruction to change, e.g. `{ecalBarrelSamplingFraction: [...]}` |
 | `sim_from` | reconstruct the simulation of another sample |
 | `drop_hits` | detectors whose hits are not saved |
+| `sim_steering`, `detailed_shower_mode`, `crossing_angle_boost` | steering file of ddsim (default: that of FCC-config for the detector, `$FCCCONFIG/FullSim/ALLEGRO/ALLEGRO_<version>/SteeringFile_ALLEGRO_<version>.py`), detailed shower mode (default `false`) and crossing angle boost (default: none for the particle guns) |
 | `seed` | seed of the first job (different by default for each sample; `0`: as `runParallel.py`) |
 | `merge_sim`, `merge_reco`, `keep_chunks` | keep the files of the single jobs, e.g. for large samples (see README) |
 

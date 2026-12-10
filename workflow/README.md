@@ -139,7 +139,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `build_pythia8_generator` | `generation.smk` | compile the Pythia8 → HepMC3 program (`scripts/pythia8_hepmc.cc`) | yes |
 | `generate` | `generation.smk` | events of one job with Pythia8, displaced photons or the multi-particle gun (HepMC3) | |
 | `generate_whizard` | `generation.smk` | events of one job with Whizard (StdHep) | |
-| `sim_steering` | `simulation.smk` | ddsim steering file with the hits to drop (`drop_hits`) | yes |
+| `sim_steering` | `simulation.smk` | ddsim steering file of a sample: that of FCC-config (`sim_steering`), with the detailed shower mode, the crossing angle boost and the hits to drop (`drop_hits`) | yes |
 | `simulate` | `simulation.smk` | ddsim simulation of one job (also of the calibration samples, in the ECAL barrel alone) | |
 | `build_max_tree_size` | `merge.smk` | compile the ROOT macro that raises the maximum tree size for `hadd` | yes |
 | `merge` | `merge.smk` | `hadd` of the simulation or reconstruction files of the jobs of a point | |
@@ -442,7 +442,8 @@ options.
   which can differ between runs.
 - `config/test.yaml` is a small test with all the generators. Its samples with `seed: 0` were checked to produce
   exactly the same events as `runParallel.py` (`--sim`, `--reco`, `--simprod`, `--recprod`, `--simprod --hepmcGun`),
-  for all the collections of the simulation and of the reconstruction.
+  for all the collections of the simulation and of the reconstruction. Both now use the steering file of FCC-config
+  (`sim_steering` here, `--simSteering` in `runParallel.py`), with the same settings on top of it.
 - The geometry is read from `$K4GEO` inside the jobs, so Snakemake does not see its changes: after a change of the
   geometry, run again the steps that depend on it with `--forcerun <rule>` (e.g. `gdml`, `calibration_xml`,
   `neighbour_map`, `ecal_barrel_noise`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
