@@ -5,13 +5,12 @@
 # format of the material scan of k4SimGeant4 (MaterialScan, see material_scan.py), so that the plots can be made with
 # material_plot_vs_theta.py.
 #
-# Why: MaterialScan uses the navigation of TGeo (ROOT), which cannot navigate through the drift chamber DCH_v2 (its
-# twisted tubes are built since December 2024 as boolean combinations of hyperboloids and generic trapezoids): once a
-# line enters the gas of the drift chamber, the whole rest of the line is counted as gas, and in the barrel all the
-# material behind it (ECAL, solenoid, HCAL) is missing (https://github.com/key4hep/k4geo/issues/496). The simulation
-# is not affected, since Geant4 navigates the drift chamber correctly. material_scan.py avoids the problem by building
-# the drift chamber without its layers (only the material of the wires is then missing, 0.0014 X0 at 90 degrees), and
-# is much faster (seconds instead of minutes); this script scans the complete geometry.
+# Why: MaterialScan uses the navigation of TGeo (DD4hep MaterialManager), which before DD4hep v01-40
+# (https://github.com/AIDASoft/DD4hep/pull/1753) gets stuck in the gas of the drift chamber DCH_v2: in the barrel all
+# the material behind it (ECAL, solenoid, HCAL) is then missing (https://github.com/key4hep/k4geo/issues/496). The
+# simulation is not affected, since Geant4 navigates the drift chamber correctly. This script is an independent
+# cross-check of material_scan.py (with the fix, they agree within about 1% for the whole detector), and works also
+# with older versions of DD4hep, but it is slower (minutes instead of seconds).
 #
 # How: g4PolarAngleScan (DD4hep) shoots geantinos from the origin with ddsim, in random directions uniform in eta, and
 # records the material they cross (Geant4MaterialScanner), averaged over the geantinos of each eta interval. Its

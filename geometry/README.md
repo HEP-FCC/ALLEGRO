@@ -22,12 +22,11 @@ python material_plot_vs_theta.py --f out_material_scan_all.root --s _all -c 1.0
 python material_plot_vs_theta.py --f out_material_scan_all.root --s _all -t 0.0
 ```
 
-The navigation of TGeo cannot cross the layers of the drift chamber (DCH_v2): the scan of TGeo would miss all the
-material behind it in the barrel (https://github.com/key4hep/k4geo/issues/496). `material_scan.py` therefore builds
-the drift chamber without its layers (`buildLayers="False"`, in temporary copies of the compact files): only the
-material of its wires is then missing (0.0014 X0 at 90 degrees, about 3% of the material of the tracker), and the
-rest agrees with the scan of Geant4 within about 1%. `material_scan_g4.py` scans the complete geometry, and writes the
-same output format. `utils/run_all_chain.sh` (`doX0plots`) runs the scans and the plots of the three parts.
+The scan of TGeo (`material_scan.py`) needs DD4hep with https://github.com/AIDASoft/DD4hep/pull/1753 (v01-40 or
+later, or the Key4hep nightlies after 2026-12-10): with older versions it gets stuck in the gas of the drift chamber
+(DCH_v2) and misses all the material behind it in the barrel (https://github.com/key4hep/k4geo/issues/496). With the
+fix, it agrees with the scan of Geant4 (`material_scan_g4.py`, same output format) within about 1% for the whole
+detector. `utils/run_all_chain.sh` (`doX0plots`) runs the scans and the plots of the three parts.
 
 
 # ALLEGRO ECal barrel calculations and sketches
