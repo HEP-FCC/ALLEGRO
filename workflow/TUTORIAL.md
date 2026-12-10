@@ -268,6 +268,7 @@ All the options are passed by `run.sh` to Snakemake:
 | `run.sh ... --list-changes params` | outputs whose parameters changed since they were made |
 | `run.sh ... --dag \| dot -Tpdf > dag.pdf` | draw the graph of the jobs |
 | `run.sh ... --unlock` | remove the lock left by a Snakemake that was killed |
+| `status.sh [-r] [log]` | status of a run, also while it is running: jobs of each rule done, running, waiting and failed, the failed ones with their log (`-r`: also the running ones). Run it from the directory of the workflow; by default it reads the last log in `.snakemake/log/` |
 
 Good to know:
 
@@ -407,7 +408,8 @@ start it, submitting the jobs when their inputs are ready. Step by step:
    $W/run.sh --htcondor --configfile my_samples.yaml site_lxplus.yaml > workflow.log 2>&1
    ```
 
-5. **Follow it**: `tail -f workflow.log` (the progress is in the lines `n of N steps done`), `condor_q` for the
+5. **Follow it**: `$W/status.sh` (jobs of each rule done, running, waiting and failed, and the summary of
+   `condor_q`), `tail -f workflow.log` (the progress is in the lines `n of N steps done`), `condor_q` for the
    jobs in the queue. The stdout/stderr of the HTCondor jobs are in `.snakemake/htcondor/<rule>/`, the logs of the
    commands in the `logs` directories of the outputs, as in local runs.
 

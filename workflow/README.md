@@ -62,6 +62,9 @@ Any Snakemake option can be given to `run.sh` (e.g. `--cores 32`, `--resources m
 `--rerun-triggers mtime`). By default all the cores are used and the memory of the jobs is limited to 90% of the
 memory of the machine.
 
+The status of a run (jobs of each rule done, running, waiting and failed, and the logs of the failed ones) is
+printed by `../ALLEGRO/workflow/status.sh`, from the directory where the workflow runs, also while it is running.
+
 `config/config.yaml` contains the defaults; `config/chain.yaml` contains, as an example, the calibration steps and the
 samples of the simulation and reconstruction steps of `run_all_chain.sh`, with the description of all the parameters
 of a sample.
