@@ -115,7 +115,7 @@ rule ecal_barrel_noise:
         "LOG=$(realpath -m {log}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
         "echo '=== geometry: dry run of ddsim (log in {output.dryrun})' > $LOG; "
         "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
-        "echo '=== geometry: getECalBarrelNumbersForNoise.py' >> $LOG; "
+        "(echo; echo '=== geometry: getECalBarrelNumbersForNoise.py') >> $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
         "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json >> $LOG 2>&1; "
         "(echo; echo '=== capacitances: create_capacitance_file_ecalbarrel.py') >> $LOG; "
