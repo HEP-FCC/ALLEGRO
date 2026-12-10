@@ -74,40 +74,6 @@ rule neighbour_map:
         "k4run {ALLEGRO_DIR}/neighbor_maps/neighbours.py --detector {DETECTOR} {params.flags} &> $LOG"
 
 
-rule ecal_barrel_geometry:
-    # Numbers of the simulated ECAL barrel used for its capacitances and noise (radii, planes, inclination, absorber and
-    # PCB thicknesses, active material, from a dry run of ddsim without events; lengths of the layers and merging of the
-    # cells, from the compact file of the ECAL barrel)
-    output:
-        json=f"{DATA_DIR}/ecalBarrelNumbersForNoise.json",
-        dryrun=f"{DATA_DIR}/logs/dryRunForNoise.log",
-    log:
-        f"{DATA_DIR}/logs/ecal_barrel_geometry.log",
-    benchmark:
-        f"{DATA_DIR}/benchmarks/ecal_barrel_geometry.tsv"
-    resources:
-        mem_mb=8000,
-    shell:
-        "LOG=$(realpath -m {log}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
-        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
-        "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
-        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json &> $LOG"
-
-
-rule ecal_barrel_capacitances:
-    # capacitances of the cells of the ECAL barrel (traces, shields, detector), with some plots
-    input:
-        geometry=rules.ecal_barrel_geometry.output.json,
-    output:
-        f"{DATA_DIR}/capacitances_perSource_ecalbarrel.root",
-        expand(f"{DATA_DIR}/capa_{{source}}.{{ext}}", source=["detector", "shield", "trace"], ext=["pdf", "png"]),
-    log:
-        f"{DATA_DIR}/logs/ecal_barrel_capacitances.log",
-    shell:
-        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
-        "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json &> $LOG"
-
-
 def ecal_barrel_noise_sf(wc):
     """The electronics noise in energy units depends on the sampling fractions: those computed by the workflow
     with calibration: use: [sampling], otherwise those of the reconstruction of FCC-config (read by the script)"""
@@ -115,25 +81,47 @@ def ecal_barrel_noise_sf(wc):
 
 
 rule ecal_barrel_noise:
-    # Electronics noise of the cells of the ECAL barrel, from their capacitances (ENC of the preamplifier vs capacitance,
-    # charge per MeV from the sampling fractions and the active material)
+    # Electronics noise of the cells of the ECAL barrel, in three steps (as in noise_maps/createNoiseMaps.sh), each
+    # with its log:
+    # - numbers of the simulated ECAL barrel (radii, planes, inclination, absorber and PCB thicknesses, active
+    #   material, from a dry run of ddsim without events; lengths of the layers and merging of the cells, from the
+    #   compact file of the ECAL barrel);
+    # - capacitances of the cells (traces, shields, detector), with some plots;
+    # - electronics noise of the cells, from their capacitances (ENC of the preamplifier vs capacitance, charge per MeV
+    #   from the sampling fractions and the active material).
+    # Only the last step depends on the sampling fractions, but the first two take less than 2 minutes: one rule for
+    # the three steps, run again all together when the geometry or the sampling fractions change.
     input:
-        capacitances=rules.ecal_barrel_capacitances.output[0],
-        geometry=rules.ecal_barrel_geometry.output.json,
         # an input function can return an empty list: the rule then has no such input
         sf=ecal_barrel_noise_sf,
     output:
-        f"{DATA_DIR}/noise_capa_ecalbarrel/elecNoise_ecalbarrel.root",
-        f"{DATA_DIR}/noise_capa_ecalbarrel/capacitances_ecalbarrel.root",
+        noise=f"{DATA_DIR}/noise_capa_ecalbarrel/elecNoise_ecalbarrel.root",
+        capacitancesNoise=f"{DATA_DIR}/noise_capa_ecalbarrel/capacitances_ecalbarrel.root",
+        capacitances=f"{DATA_DIR}/capacitances_perSource_ecalbarrel.root",
+        plots=expand(f"{DATA_DIR}/capa_{{source}}.{{ext}}", source=["detector", "shield", "trace"], ext=["pdf", "png"]),
+        geometry=f"{DATA_DIR}/ecalBarrelNumbersForNoise.json",
+        dryrun=f"{DATA_DIR}/logs/dryRunForNoise.log",
     log:
-        f"{DATA_DIR}/logs/ecal_barrel_noise.log",
+        geometry=f"{DATA_DIR}/logs/ecal_barrel_geometry.log",
+        capacitances=f"{DATA_DIR}/logs/ecal_barrel_capacitances.log",
+        noise=f"{DATA_DIR}/logs/ecal_barrel_noise.log",
+    benchmark:
+        f"{DATA_DIR}/benchmarks/ecal_barrel_noise.tsv"
+    resources:
+        mem_mb=8000,
     params:
         # absolute path, since the job changes directory
         sf=lambda wc, input: f"--sampling-fractions {os.path.abspath(input.sf[0])}" if input.sf else "",
     shell:
-        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
+        "LOGGEO=$(realpath -m {log.geometry}); LOGCAPA=$(realpath -m {log.capacitances}); "
+        "LOGNOISE=$(realpath -m {log.noise}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
+        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
+        "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
+        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json &> $LOGGEO; "
+        "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalbarrel.py "
+        "--geometry ecalBarrelNumbersForNoise.json &> $LOGCAPA; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json "
-        "{params.sf} &> $LOG"
+        "{params.sf} &> $LOGNOISE"
 
 
 rule ecal_endcap_noise:
@@ -156,7 +144,7 @@ rule ecal_endcap_noise:
 rule noise_map:
     # noise of each cell of the calorimeters (the HCAL noise is a constant set in the script)
     input:
-        barrel=rules.ecal_barrel_noise.output[0],
+        barrel=rules.ecal_barrel_noise.output.noise,
         endcap=rules.ecal_endcap_noise.output.noise,
     output:
         f"{DATA_DIR}/cellNoise_map_electronicsNoiseLevel_{{calos}}.root",

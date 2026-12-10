@@ -150,9 +150,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo with the drift chamber without its layers, or Geant4) | |
 | `material_plots` | `geometry.smk` | X0 plots from the material scans | yes |
 | `neighbour_map` | `maps.smk` | neighbour map of a set of calorimeters | |
-| `ecal_barrel_geometry` | `maps.smk` | numbers of the simulated ECAL barrel for its noise (dry run of ddsim, compact file) | |
-| `ecal_barrel_capacitances` | `maps.smk` | capacitances of the cells of the ECAL barrel | yes |
-| `ecal_barrel_noise` | `maps.smk` | electronics noise of the cells of the ECAL barrel | yes |
+| `ecal_barrel_noise` | `maps.smk` | geometry of the simulated ECAL barrel (dry run of ddsim, compact file), capacitances and electronics noise of its cells | |
 | `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
 | `noise_map` | `maps.smk` | noise of each cell of a set of calorimeters | |
 | `data_link` | `maps.smk` | links with the names of the maps expected by the reconstruction | yes |
@@ -447,7 +445,7 @@ options.
   for all the collections of the simulation and of the reconstruction.
 - The geometry is read from `$K4GEO` inside the jobs, so Snakemake does not see its changes: after a change of the
   geometry, run again the steps that depend on it with `--forcerun <rule>` (e.g. `gdml`, `calibration_xml`,
-  `neighbour_map`, `ecal_barrel_geometry`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
+  `neighbour_map`, `ecal_barrel_noise`, `ecal_endcap_noise`, `noise_map`, `material_scan`), or remove their outputs.
 - The number of layers of the ECAL barrel is written in several scripts of ALLEGRO and FCC-config. When it changes,
   run `sampling_fractions/write_calibration_xml.py` by hand (without `--no-update`), as before. `geometry/material_scan.py`
   and the legacy scripts also assume `ALLEGRO_o1_v03`.
