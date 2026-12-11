@@ -555,6 +555,111 @@ def plot_gap_thickness(geo):
 fig, ax = plot_gap_thickness(geo=geo)
 plt.show()
 
+# # Drift velocity in LAr and drift time across the gap
+#
+# Electron drift velocity in liquid argon from the Walkowiak parametrization
+# (NIM A 449, 2000). The right panel shows the drift time across the LAr gap vs
+# the gap thickness `geo.gap_thickness(r)` computed from the barrel geometry
+# above, for several applied HV values.
+#
+
+# +
+# -------------------
+# DRIFT VELOCITY IN LAr (Walkowiak et al., NIM A 449, 2000)
+# -------------------
+# Walkowiak parametrization parameters (NIM A 449, 2000)
+T0 = 90.371  # K
+P1 = -0.01481  # K^-1
+P2 = -0.0075  # K^-1
+P3 = 0.141  # (kV/cm)^-1
+P4 = 12.4  # kV/cm
+P5 = 1.627  # mm/us * (kV/cm)^-P6
+P6 = 0.317
+
+
+def drift_velocity(E, T=87.3):
+    """Electron drift velocity in LAr (in mm/us).
+
+    E : electric field in kV/cm
+    T : temperature in Kelvin
+    """
+    term_T = P1 * (T - T0) + 1.0
+    term_E = P3 * E * np.log(1.0 + P4 / E) + P5 * (E**P6)
+    return term_T * term_E + P2 * (T - T0)
+
+
+# Two-panel figure
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5))
+T_lar = 87.3  # nominal LAr temperature (K)
+
+# --- PANEL 1: drift velocity vs electric field ---
+E_grid = np.linspace(5, 40, 300)
+v_grid = drift_velocity(E_grid, T=T_lar)
+
+ax1.plot(E_grid, v_grid, color=colors['cyan'][5], lw=3, label=f"Walkowiak (T = {T_lar} K)")
+ax1.set_xlabel("Electric field E [kV/cm]")
+ax1.set_ylabel("Drift velocity $v_d$ [mm/$\mu$s]")
+ax1.set_xlim(5, 40)
+ax1.set_ylim(3.5, 7.5)
+ax1.grid(True, linestyle="--", color=colors['gray'][4])
+ax1.legend(loc="lower right")
+ax1.spines.right.set_visible(False)
+ax1.spines.top.set_visible(False)
+
+# --- PANEL 2: drift time in ALLEGRO vs gap thickness ---
+# LAr gap along the radius, computed from the geometry above
+r_grid = np.linspace(geo.embarrel_rmin, geo.embarrel_rmax, 300)  # radius (mm)
+gaps_mm = geo.gap_thickness(r_grid)  # gap (mm)
+gaps_cm = gaps_mm / 10.0  # cm, to get E in kV/cm
+voltages_kV = [1.0, 1.5, 2.0, 2.5]  # applied voltages (kV)
+
+hv_colors = [colors['red'][6], colors['orange'][6], colors['green'][6], colors['violet'][6]]
+
+for V, col in zip(voltages_kV, hv_colors):
+    # local electric field E(g) = V / g [kV/cm]
+    E_local = V / gaps_cm
+    # corresponding drift velocity [mm/us]
+    v_local = drift_velocity(E_local, T=T_lar)
+    # drift time t_d = gap / v_d (converted from us to ns)
+    t_drift_ns = (gaps_mm / v_local) * 1000.0
+    ax2.plot(gaps_mm, t_drift_ns, color=col, lw=3, label=f"HV = {V} kV")
+
+ax2.set_xlabel("LAr gap thickness [mm]")
+ax2.set_ylabel("Drift time $t_d$ [ns]")
+xpad = 0.05 * (gaps_mm.max() - gaps_mm.min())  # left/right margin, as in plot_gap_thickness
+ax2.set_xlim(gaps_mm.min() - xpad, gaps_mm.max() + xpad)
+ax2.set_ylim(bottom=75)  # keep the curves clear of the Layers axis
+ax2.legend(title="Applied voltage (HV)", loc="upper left")
+ax2.spines.right.set_visible(False)
+ax2.spines.top.set_visible(False)
+
+# layers overlay, as in plot_gap_thickness (cell above):
+# layer boundaries are radial, mapped here to gap coordinates (gap is linear in r)
+radii = geo.layers_radii()
+gap_at_radii = geo.gap_thickness(radii)
+labels_locs = geo.gap_thickness(moving_average(radii))
+labels = [str(i) for i in range(len(labels_locs))]
+for i in range(len(radii)//2):
+    ax2.axvspan(gap_at_radii[2*i], gap_at_radii[2*i+1], color=colors['gray'][1], zorder=-50)
+twin = ax2.twiny()
+twin.set_xlim(ax2.get_xlim())
+twin.spines.right.set_visible(False)
+twin.spines.top.set_visible(False)
+twin.spines.bottom.set_bounds(gap_at_radii.min(), gap_at_radii.max())
+twin.spines.bottom.set_position(("axes", 0.2))
+twin.xaxis.set_ticks(gap_at_radii)
+twin.xaxis.set_ticks(labels_locs, labels=labels, minor=True)
+twin.xaxis.set_major_formatter(ticker.NullFormatter())
+twin.xaxis.set_tick_params(which='minor', length=0)
+twin.xaxis.tick_bottom()
+twin.xaxis.set_label_position("bottom")
+twin.set_xlabel("Layers")
+
+plt.tight_layout()
+plt.savefig("allegro_lar_drift.png")
+plt.show()
+
+# -
 
 # # Sketches of the calorimeter concept
 
