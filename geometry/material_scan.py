@@ -1,3 +1,11 @@
+# Material scan with the MaterialScan service of k4SimGeant4 (k4run material_scan.py, after replacing the placeholders
+# #suffix, #etamax and #etabinning below).
+# MaterialScan uses the navigation of TGeo (DD4hep MaterialManager), which needs DD4hep with
+# https://github.com/AIDASoft/DD4hep/pull/1753 (v01-40 or later, or the Key4hep nightlies after 2026-12-10): with older
+# versions, the scan gets stuck in the gas of the drift chamber DCH_v2 and in the barrel all the material behind it
+# (ECAL, solenoid, HCAL) is missing (https://github.com/key4hep/k4geo/issues/496). material_scan_g4.py does the scan
+# with the navigation of Geant4 (slower), in the same output format.
+
 from Configurables import MaterialScan
 from Configurables import GeoSvc
 import os

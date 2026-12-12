@@ -133,6 +133,10 @@ if (( $doX0plots > 0 )); then
     tracker=1
     ecal=1
     fulldet=1
+    # material_scan.py (navigation of TGeo) needs DD4hep with https://github.com/AIDASoft/DD4hep/pull/1753, otherwise
+    # it misses the material behind the drift chamber in the barrel (https://github.com/key4hep/k4geo/issues/496).
+    # With an older DD4hep, use instead the scan with Geant4 (slower), e.g.
+    #   python -u ../ALLEGRO/geometry/material_scan_g4.py --trackeronly --etaMax 2.7 --output out_material_scan_tracker.root
 
     mkdir -vp $runname/geometry
     mkdir -vp $runname/geometry/xml

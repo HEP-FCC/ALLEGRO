@@ -10,6 +10,27 @@ import ROOT
 ROOT.gROOT.SetBatch(ROOT.kTRUE)
 
 import os
+import colorsys
+
+# fill colours of the materials, all different (a scan of the whole detector has about 30 materials, more than the 7
+# colours of FCCStyle): the 10 colours of the matplotlib palette tab10 for the materials with the largest
+# contributions, then their light variants (tab20) and the 20 colours of tab20b
+PALETTE = [
+    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+    "#aec7e8", "#ffbb78", "#98df8a", "#ff9896", "#c5b0d5", "#c49c94", "#f7b6d2", "#c7c7c7", "#dbdb8d", "#9edae5",
+    "#393b79", "#5254a3", "#6b6ecf", "#9c9ede", "#637939", "#8ca252", "#b5cf6b", "#cedb9c", "#8c6d31", "#bd9e39",
+    "#e7ba52", "#e7cb94", "#843c39", "#ad494a", "#d6616b", "#e7969c", "#7b4173", "#a55194", "#ce6dbd", "#de9ed6",
+]
+
+
+def distinct_colors(n):
+    """n different ROOT colours: those of PALETTE, then hues spaced by the golden ratio if more are needed"""
+    hexes = PALETTE[:n]
+    for k in range(n - len(hexes)):
+        r, g, b = colorsys.hsv_to_rgb((k * 0.618033988749895) % 1, 0.55, 0.85)
+        hexes.append("#%02x%02x%02x" % (int(255 * r), int(255 * g), int(255 * b)))
+    return [ROOT.TColor.GetColor(h) for h in hexes]
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -98,23 +119,34 @@ def main():
     #if not os.path.isdir("plots"):
     #    os.mkdir("plots")
 
+    # fixed order of the materials, by decreasing total number of X0 over the scan (the largest at the bottom of the
+    # stacks), and the same colours in all the plots: the order in which the materials are stored in the file depends
+    # on the scan (e.g. TGeo or Geant4), and would give different colours to the same material
+    materials = sorted(histDict.keys(), key=lambda m: (-histDict[m]["x0"].Integral(), str(m)))
+    fillcolors = distinct_colors(len(materials))
+
     for plot, title in zip(["x0", "lambda", "depth"], axis_titles):
         legend = ROOT.TLegend(.25, .65, .44, .94)
+        if len(materials) > 12:
+            # many materials: two columns
+            legend = ROOT.TLegend(.20, .65, .62, .94)
+            legend.SetNColumns(2)
         legend.SetLineColor(0)
         ths = ROOT.THStack()
-        for i, material in enumerate(histDict.keys()):
+        entries = []
+        for i, material in enumerate(materials):
             linecolor = 1
-            if i >= len(FCCStyle.fillcolors):
-                i = i % len(FCCStyle.fillcolors)
-
-            fillcolor = FCCStyle.fillcolors[i]
+            fillcolor = fillcolors[i]
             histDict[material][plot].SetLineColor(linecolor)
             histDict[material][plot].SetFillColor(fillcolor)
             histDict[material][plot].SetLineWidth(1)
             histDict[material][plot].SetFillStyle(1001)
 
             ths.Add(histDict[material][plot])
-            legend.AddEntry(histDict[material][plot], material, "f")
+            entries.append((histDict[material][plot], material))
+        # legend from the top to the bottom of the stacks
+        for hist, material in reversed(entries):
+            legend.AddEntry(hist, material, "f")
 
         # debug
         # hcont = ROOT.TH1F(ths.GetStack().Last())
@@ -166,4 +198,6 @@ def main():
 
 if __name__ == "__main__":
     FCCStyle.initialize()
+    # PNG files with 3 times more pixels than the canvas (sharper text, same layout as the PDF files)
+    ROOT.gStyle.SetImageScaling(3.)
     main()
