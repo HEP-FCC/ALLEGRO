@@ -5,7 +5,6 @@
 
 xmldir=FCCee/ALLEGRO/compact/ALLEGRO_o1_v03
 xmlfileFullDet=ALLEGRO_o1_v03
-xmlfileECal=ECalBarrel_thetamodulemerged
 
 # directory of the scripts (the one of this script)
 scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -37,16 +36,16 @@ exec_cmd() {
 #
 mkdir -p log
 echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
-exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "log/dryRunForNoise.log"
+exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "log/ddsimDryRun.log"
 
 echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
-exec_cmd "python -u $scriptdir/getECalBarrelNumbersForNoise.py --log log/dryRunForNoise.log --xml $K4GEO/$xmldir/$xmlfileECal.xml --output ecalBarrelNumbersForNoise.json" "log/getECalBarrelNumbersForNoise.log"
+exec_cmd "python -u $scriptdir/../geometry/getGeometryNumbers.py --log log/ddsimDryRun.log --output $xmlfileFullDet.constants.json" "log/getGeometryNumbers.log"
 
 echo "Creating the ecal barrel capacitance histograms..."
-exec_cmd "python -u $scriptdir/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "log/createCapacitanceECalBarrel.log"
+exec_cmd "python -u $scriptdir/create_capacitance_file_ecalbarrel.py --geometry $xmlfileFullDet.constants.json" "log/createCapacitanceECalBarrel.log"
 
 echo "Creating the ecal barrel noise histograms..."
-exec_cmd "python -u $scriptdir/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "log/createNoiseHistsECalBarrel.log"
+exec_cmd "python -u $scriptdir/create_noise_file_ecalbarrel.py --geometry $xmlfileFullDet.constants.json" "log/createNoiseHistsECalBarrel.log"
 
 echo "Creating the ecal endcap capacitance histograms..."
 exec_cmd "python -u $scriptdir/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "log/createCapacitanceECalEndcap.log"

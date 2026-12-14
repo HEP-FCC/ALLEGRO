@@ -11,12 +11,13 @@ initialize FCCSW environment
 ### Step 2 (optional)
 
 extract the numbers of the geometry used in the calculation (dimensions, segmentation, length of the layers along the
-electrode) from a dry run of the simulation and from the compact file of the ECAL barrel
+electrode) from a dry run of the simulation and from the compact files, with `geometry/getGeometryNumbers.py` (the same
+file is used by the event display, see `geometry/README.md`)
 
 ```
 mkdir -p log
-ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml --runType run > log/dryRunForNoise.log 2>&1
-python getECalBarrelNumbersForNoise.py --log log/dryRunForNoise.log --output ecalBarrelNumbersForNoise.json
+ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml --runType run > log/ddsimDryRun.log 2>&1
+python ../geometry/getGeometryNumbers.py --log log/ddsimDryRun.log --output ALLEGRO_o1_v03.constants.json
 ```
 
 Without this step, the capacitance script uses the numbers of ALLEGRO_o1_v03 written in it.
@@ -25,7 +26,7 @@ Without this step, the capacitance script uses the numbers of ALLEGRO_o1_v03 wri
 
 run capacitance script for calculating capacitance maps
 
-```python create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json```
+```python create_capacitance_file_ecalbarrel.py --geometry ALLEGRO_o1_v03.constants.json```
 
 (or without `--geometry` to use the numbers written in the script)
 
@@ -40,7 +41,7 @@ measured values (see the comments in the script).
 
 run capacitance-to-noise conversion script for getting noise maps
 
-```python create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json [--sampling-fractions SF.json]```
+```python create_noise_file_ecalbarrel.py --geometry ALLEGRO_o1_v03.constants.json [--sampling-fractions SF.json]```
 
 The noise in electrons is obtained from the total capacitance (shields + detector + traces) with a fit of the
 ENC vs capacitance of the GETROC (ex-CALOROC) preamplifier of the Omega lab, and converted to MeV with the constants of

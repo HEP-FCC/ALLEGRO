@@ -19,10 +19,9 @@ echo "# Extracting the geometry   #"
 echo "#############################"
 echo
 ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml \
-    --runType run > dryRunForNoise.log 2>&1 || exit 1
-python $ALLEGRO/noise_maps/getECalBarrelNumbersForNoise.py --log dryRunForNoise.log \
-    --xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ECalBarrel_thetamodulemerged.xml \
-    --output ecalBarrelNumbersForNoise.json || exit 1
+    --runType run > ddsimDryRun.log 2>&1 || exit 1
+python $ALLEGRO/geometry/getGeometryNumbers.py --log ddsimDryRun.log \
+    --output ALLEGRO_o1_v03.constants.json || exit 1
 
 # test creating root file with capacitance values
 echo
@@ -30,7 +29,7 @@ echo "#############################"
 echo "# Creating capacitance file #"
 echo "#############################"
 echo
-python $ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json || exit 1
+python $ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ALLEGRO_o1_v03.constants.json || exit 1
 outFile=capacitances_perSource_ecalbarrel.root
 if [ ! -f $outFile ]; then
     echo "Output file missing"
@@ -43,7 +42,7 @@ echo "#############################"
 echo "# Creating noise histograms #"
 echo "#############################"
 echo
-python $ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json || exit 1
+python $ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py --geometry ALLEGRO_o1_v03.constants.json || exit 1
 outFile=noise_capa_ecalbarrel/elecNoise_ecalbarrel.root
 if [ ! -f $outFile ]; then
     echo "Output file missing"
