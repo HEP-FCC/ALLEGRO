@@ -49,11 +49,11 @@ rule calibration_xml:
 
 
 # Material scans: maximum pseudorapidity and options of the scripts for each part of the detector. The material scan
-# of k4SimGeant4 (geometry/material_scan.py) uses the navigation of TGeo, which cannot go through the layers of the
-# drift chamber (https://github.com/key4hep/k4geo/issues/496): the script builds the drift chamber without its layers
-# (only the material of its wires is then missing). calibration: x0: navigation chooses the scan:
-#   tgeo    geometry/material_scan.py with k4run (TGeo, drift chamber without its layers): seconds per scan
-#   geant4  geometry/material_scan_g4.py (g4PolarAngleScan of DD4hep, Geant4, complete geometry): minutes per scan
+# of k4SimGeant4 (geometry/material_scan.py) uses the navigation of TGeo, which needs DD4hep with
+# https://github.com/AIDASoft/DD4hep/pull/1753: with older versions it misses the material behind the drift chamber
+# in the barrel (https://github.com/key4hep/k4geo/issues/496). calibration: x0: navigation chooses the scan:
+#   tgeo    geometry/material_scan.py with k4run (TGeo): seconds per scan
+#   geant4  geometry/material_scan_g4.py (g4PolarAngleScan of DD4hep, Geant4): minutes per scan
 X0_CFG = CALIB_CFG.get("x0") or {}
 X0_NAVIGATION = X0_CFG.get("navigation", "tgeo")
 if X0_NAVIGATION not in ("tgeo", "geant4"):

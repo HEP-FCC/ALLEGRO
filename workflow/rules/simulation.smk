@@ -78,7 +78,7 @@ def sim_inputs(wc):
     s = sample_cfg(wc.sample)
     inputs = {}
     gen = s.get("generator", "gun")
-    if gen in ("pythia8", "whizard", "displaced_photons", "multiparticle_gun"):
+    if gen in ("pythia8", "whizard", "displaced_photons", "multiparticle_gun") or gun_from_hepmc(wc.sample):
         ext = "stdhep" if gen == "whizard" else "hepmc3"
         inputs["events"] = f"{OUTDIR}/{wc.sample}/gen/{wc.point}/chunk{wc.chunk}.{ext}"
     inputs["steering"] = f"{OUTDIR}/{wc.sample}/sim_steering.py"
@@ -93,7 +93,7 @@ def sim_args(wc, input, threads):
     s = sample_cfg(wc.sample)
     gen = s.get("generator", "gun")
     c = sim_chunk(wc)
-    if gen == "gun":
+    if gen == "gun" and not gun_from_hepmc(wc.sample):
         p = sim_table(wc.sample)[wc.point]["point"]
         args = (f"--enableGun --gun.distribution uniform --gun.momentumMin {c['emin']}*MeV --gun.momentumMax {c['emax']}*MeV "
                 f"--gun.thetaMin {math.radians(p['tmin'])} --gun.thetaMax {math.radians(p['tmax'])} --gun.particle {p['particle']}")

@@ -237,6 +237,7 @@ The most used parameters of a sample (all of them are described at the top of `c
 |---|---|
 | `generator` | `gun` (default), `pythia8`, `whizard`, `displaced_photons`, `multiparticle_gun`, `hepmc_file` |
 | `particles`, `energies`, `energy_range`, `thetas`, `theta_range` | particle gun (energies in MeV, angles in degrees) |
+| `energy_distribution` | with `energy_range`: `uniform` (default) or `log` (uniform in log(p), as many particles per decade) |
 | `processes` | Pythia8 or Whizard processes (names of the cards of FCC-config) |
 | `events` | number of events **per point** |
 | `events_per_job`, `threads` | size and threads of the simulation jobs |
@@ -319,7 +320,8 @@ evaluated:
 ```yaml
 mva:
   targets: [train, evaluate, evaluate_reco]
-  training_sample: training                       # photons, energy_range: continuous spectrum
+  training_sample: [training, training_highE]     # continuous energy spectrum, up to 105 GeV and 105-200 GeV
+  training_particles: [gamma]                     # only the photons (training also has the pi0s of the photon ID)
   evaluation_sample: clusters                     # photons at fixed energies: model applied in Python
   reco_evaluation_sample: clusters_smallSWcluster # same events, reconstructed with --calibrateClusters
   clusters: [EMBCaloClusters, EMBCaloTopoClusters]
@@ -327,7 +329,7 @@ mva:
 
 photonid:
   targets: [train, evaluate]
-  training_sample: production                     # photons and pi0s
+  training_sample: training                       # photons and pi0s (the same sample as the calibration)
   evaluation_sample: photonid_evaluation          # other photons and pi0s, reconstructed with --runPhotonID
 
 reco:

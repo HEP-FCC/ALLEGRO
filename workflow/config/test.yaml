@@ -2,7 +2,7 @@
 # and Whizard are downloaded from GitHub).
 # The first samples have seed 0, so that they produce the same events as runParallel.py with initialSeed = 0:
 #   runParallel.py --outDir clusters --nEvt 20 --particles gamma --energies 10000 20000 --sim / --reco
-#   runParallel.py --outDir production --nEvt 4 --particles gamma pi0 --simprod / --recprod
+#   runParallel.py --outDir production --nEvt 4 --particles gamma pi0 --simprod / --recprod (log(p): --simprod default)
 #   runParallel.py --outDir displaced --nEvt 4 --particles gamma --simprod --hepmcGun
 # The neighbour and noise maps of the reconstruction are made in <outdir>/data if they are missing (reco: maps);
 # for a small test of the calibration chain, add e.g.
@@ -25,6 +25,7 @@ samples:
   production:         # runParallel.py --simprod/--recprod
     particles: [gamma, pi0]
     energy_range: [100, 105000]
+    energy_distribution: log
     events: 4
     events_per_job: 1
     drop_hits: *drop_hits
@@ -33,7 +34,7 @@ samples:
   displaced:          # runParallel.py --simprod --hepmcGun
     generator: displaced_photons
     particles: [gamma]
-    energy_bins: [100, 105000]
+    energy_range: [100, 105000]
     events: 4
     events_per_job: 1
     drop_hits: *drop_hits

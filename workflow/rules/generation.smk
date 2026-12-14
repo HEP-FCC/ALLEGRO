@@ -5,6 +5,8 @@
 # - whizard: Whizard with a card of FCC-config (downloaded from GitHub, by default from the branch winter2023), or
 #   another one; the events are written in StdHep format (chunk<n>.stdhep instead of chunk<n>.hepmc3)
 # - displaced_photons: ALLEGRO/utils/generate_displaced_photons.py (a different vertex in every event)
+# - gun with energy_distribution: log: ALLEGRO/utils/generate_particle_gun.py (the particle gun of ddsim, with the
+#   momentum uniform in log(p))
 #
 # Produces <outdir>/<sample>/gen/<point>/chunk<n>.hepmc3, read by the simulation job with the same
 # sample/point/chunk (see simulation.smk).
@@ -109,6 +111,8 @@ def gen_inputs(wc):
         return inputs
     if gen == "displaced_photons":
         return dict(exe=ALLEGRO_DIR / "utils" / "generate_displaced_photons.py")
+    if gun_from_hepmc(wc.sample):
+        return dict(exe=ALLEGRO_DIR / "utils" / "generate_particle_gun.py")
     if gen == "multiparticle_gun":
         inputs = dict(exe=ALLEGRO_DIR / "utils" / "generate_multiparticle_gun.py")
         gun = sim_table(wc.sample)[wc.point]["point"]["gun"]
@@ -135,6 +139,11 @@ def gen_command(wc, input, output):
         sets = " ".join(f"--set {k}={','.join(str(x) for x in v) if isinstance(v, list) else v}" for k, v in p["gun"].items() if k != "config")
         config = f"--config {input.config} " if "config" in p["gun"] else ""
         return f"python -u {input.exe} {config}{sets} -n {c['nevt']} -o {output} --seed {c['seed']}"
+    if s.get("generator", "gun") == "gun":
+        # energy_distribution: log (see gun_from_hepmc in common.smk): same momenta and angles as the gun of ddsim
+        return (f"python -u {input.exe} -n {c['nevt']} -o {output} --seed {c['seed']} --pdg {PDG_CODES[p['particle']]} "
+                f"--momentumMin {c['emin'] / 1000.} --momentumMax {c['emax'] / 1000.} --thetaMin {p['tmin']} "
+                f"--thetaMax {p['tmax']}")
     return (f"python -u {input.exe} -n {c['nevt']} -o {output} --seed {c['seed']} --pdg {PDG_CODES[p['particle']]} "
             f"--energyMin {c['emin'] / 1000.} --energyMax {c['emax'] / 1000.} {s.get('generator_args', '')}")
 

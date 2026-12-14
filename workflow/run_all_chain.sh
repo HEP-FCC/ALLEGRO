@@ -69,10 +69,11 @@ doSamplingFractions=0
 # study SF vs E, theta
 doStudySFvsETheta=0
 # create map of cell noise for topoclustering and noise tools
-doNoiseMaps=0
+doNoiseMaps=1
 # calculate up/downstream corrections
 doUpDownStreamCorrections=0
-# produce photon samples for training the MVA energy calibration
+# produce photon samples for training the MVA energy calibration above 105 GeV (up to 200 GeV); below, the photons of
+# the production sample (doProductionSim, doProductionReco) are used
 doClustersForMVATraining=0
 # train the energy MVA calibration (LightGBM, with ALLEGRO/mva_cluster_calibrations; device: cpu or gpu)
 doMVATraining=0
@@ -183,13 +184,14 @@ calibration:
     threads: $nThreads
 mva:
   targets: [$(IFS=,; echo "${mvatargets[*]}")]
-  training_sample: training
+  training_sample: [training, training_highE]
+  training_particles: [gamma]
   evaluation_sample: clusters
   reco_evaluation_sample: clusters_smallSWcluster
   device: $mvaDevice
 photonid:
   targets: [$(IFS=,; echo "${photonidtargets[*]}")]
-  training_sample: production
+  training_sample: training
   evaluation_sample: photonid_evaluation
   evaluation_methods: [bdt, trappist]
   device: $photonIDDevice
@@ -207,25 +209,42 @@ add_sample() {
     cat >> $config
     nsamples=$((nsamples + 1))
 }
-if (( doClustersForMVATraining > 0 || doMVATraining > 0 )); then
-    # runParallel.py --nEvt 300000 --particles gamma --simprod/--recprod --thetaMinMax 40 140
+if (( doProductionSim > 0 || doProductionReco > 0 || doClustersForMVATraining > 0 || doMVATraining > 0 || doPhotonIDTraining > 0 )); then
+    # photons and pi0s for the training of the MVA calibration (photons only) and of the photon ID, momentum uniform in
+    # log(p): runParallel.py --nEvt 300000 --particles gamma pi0 --simprod/--recprod --thetaMinMax 40 140
     add_sample <<EOF
   training:
-    particles: [gamma]
+    particles: [gamma, pi0]
     energy_range: [100, 105000]
+    energy_distribution: log
     theta_range: [40, 140]
     events: 300000
+    drop_hits: *drop_hits
+    reco: $(yesno $((doProductionReco + doClustersForMVATraining + doMVATraining + doPhotonIDTraining)))
+EOF
+fi
+if (( doClustersForMVATraining > 0 || doMVATraining > 0 )); then
+    # photons above 105 GeV for the MVA calibration up to 200 GeV, with the same number of photons per unit of log(E)
+    # as training: runParallel.py --nEvt 28000 --particles gamma --simprod/--recprod --thetaMinMax 40 140
+    # --energyMinMax 105000 200000
+    add_sample <<EOF
+  training_highE:
+    particles: [gamma]
+    energy_range: [105000, 200000]
+    energy_distribution: log
+    theta_range: [40, 140]
+    events: 28000
     drop_hits: *drop_hits
     reco: true
 EOF
 fi
 if (( doClustersForMVAEvaluation > 0 || doMVAEvaluation > 0 || doClustersWithCalibrations > 0 || doMVAEvaluationReco > 0 )); then
-    # runParallel.py --nEvt 5000 --particles gamma --energies 300 ... 100000 --clusters
+    # runParallel.py --nEvt 5000 --particles gamma --energies 300 ... 180000 --clusters
     # (only simulated if the clusters with calibrations are made without the clusters for the evaluation)
     add_sample <<EOF
   clusters:
     particles: [gamma]
-    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000, 135000, 180000]
     events: 5000
     reco: $(yesno $((doClustersForMVAEvaluation + doMVAEvaluation)))
 EOF
@@ -250,24 +269,14 @@ if (( doSimulation > 0 || doReconstruction > 0 )); then
     reco: $(yesno $doReconstruction)
 EOF
 fi
-if (( doProductionSim > 0 || doProductionReco > 0 || doPhotonIDTraining > 0 )); then
-    # runParallel.py --nEvt 100000 --particles gamma pi0 --simprod, then --recprod
-    add_sample <<EOF
-  production:
-    particles: [gamma, pi0]
-    energy_range: [100, 105000]
-    events: 100000
-    drop_hits: *drop_hits
-    reco: $(yesno $((doProductionReco + doPhotonIDTraining)))
-EOF
-fi
 if (( doPhotonIDEvaluation > 0 )); then
-    # photons and pi0s independent of the production sample, reconstructed with the MVA calibration, the photon ID and
+    # photons and pi0s independent of the training sample, reconstructed with the MVA calibration, the photon ID and
     # TRAPPIST (which needs the reconstruction of resolved pi0s)
     add_sample <<EOF
   photonid_evaluation:
     particles: [gamma, pi0]
     energy_range: [100, 105000]
+    theta_range: [40, 140]
     events: 20000
     drop_hits: *drop_hits
     reco: true

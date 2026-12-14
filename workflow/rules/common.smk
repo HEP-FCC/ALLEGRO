@@ -166,7 +166,10 @@ def sim_table(name):
             thetas = [tuple(float(t) for t in s["theta_range"])]
         else:
             thetas = [(float(t), float(t)) for t in sorted(set(s.get("thetas", [90])))]
-        if "energy_bins" in s or "energy_range" in s:
+        if "energy_bins" in s:
+            raise ValueError(f"sample {name}: energy_bins was removed (steps in the spectrum): use energy_range, with "
+                             "energy_distribution: log for a continuous spectrum uniform in log(p)")
+        if "energy_range" in s:
             energies = [None]
         else:
             energies = [(e, e) for e in sorted(set(int(e) for e in s["energies"]))]
@@ -175,8 +178,8 @@ def sim_table(name):
                 for e in energies:
                     tstr = f"th{fmt(tmin)}" if tmin == tmax else f"th{fmt(tmin)}-{fmt(tmax)}"
                     if e is None:
-                        estr = "Ebins" if "energy_bins" in s else "E{}-{}".format(*s["energy_range"])
-                        emin, emax = s.get("energy_range", (None, None))
+                        estr = "E{}-{}".format(*s["energy_range"])
+                        emin, emax = s["energy_range"]
                     else:
                         estr = f"E{e[0]}"
                         emin, emax = e
@@ -200,16 +203,27 @@ def sim_table(name):
         first = 0
         while first < nevt:
             n = min(per_job, nevt - first)
-            c = dict(index=len(chunks), nevt=n, first=first, seed=seed + job_id, emin=p.get("emin"), emax=p.get("emax"))
-            if "energy_bins" in s:
-                bins = s["energy_bins"]
-                ibin = (job_id - 1) % (len(bins) - 1)
-                c["emin"], c["emax"] = bins[ibin], bins[ibin + 1]
-            chunks.append(c)
+            chunks.append(dict(index=len(chunks), nevt=n, first=first, seed=seed + job_id, emin=p.get("emin"),
+                               emax=p.get("emax")))
             first += n
             job_id += 1
         table[p["name"]] = dict(point=p, chunks=chunks, nevt=nevt)
     return table
+
+
+def gun_from_hepmc(name):
+    """Whether the particle gun of a sample is generated as HepMC3 files by utils/generate_particle_gun.py (generation
+    step, then ddsim --inputFiles) instead of by ddsim: with energy_distribution: log, momentum uniform in log(p) in
+    energy_range, which the gun of ddsim cannot do (uniform in p)"""
+    s = sample_cfg(name)
+    dist = s.get("energy_distribution", "uniform")
+    if dist not in ("uniform", "log"):
+        raise ValueError(f"sample {name}: energy_distribution must be uniform or log, not {dist}")
+    if dist == "uniform" or s.get("generator", "gun") != "gun":
+        return False
+    if "energy_range" not in s:
+        raise ValueError(f"sample {name}: energy_distribution: log needs energy_range")
+    return True
 
 
 def sim_sample(name):

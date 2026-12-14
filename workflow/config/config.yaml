@@ -120,9 +120,10 @@ calibration:
     energies: [1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
     theta_range: [85, 95]
     events: 5000
-  # material scans: navigation tgeo (geometry/material_scan.py, with the drift chamber without its layers, i.e.
-  # without its wires: seconds) or geant4 (geometry/material_scan_g4.py, complete geometry: about 4 minutes and 7 GB of
-  # memory for the whole detector); with geant4, geantinos per interval of 0.1 in eta and seed of their directions
+  # material scans: navigation tgeo (geometry/material_scan.py: seconds; needs DD4hep with AIDASoft/DD4hep#1753,
+  # otherwise the material behind the drift chamber is missing in the barrel) or geant4 (geometry/material_scan_g4.py:
+  # about 4 minutes and 7 GB of memory for the whole detector); with geant4, geantinos per interval of 0.1 in eta and
+  # seed of their directions
   x0:
     navigation: tgeo
     events_per_bin: 200
@@ -137,10 +138,15 @@ mva:
   #   evaluate_reco  response and resolution vs energy on reco_evaluation_sample, with the clusters calibrated in
   #                  the reconstruction (by the models it uses)                   <outdir>/mva/evaluation_reco
   targets: []
-  # reconstructed samples (names in samples:) for the training (continuous energy spectrum, e.g. energy_range)
-  # and for the evaluations (fixed energies in MeV, one particle type and one angle, merge_reco: true; the sample of
-  # evaluate_reco is reconstructed with reco_args: --calibrateClusters)
+  # reconstructed samples (names in samples:) for the training (continuous energy spectrum, e.g. energy_range; one
+  # sample or a list, e.g. [training, training_highE]) and for the evaluations (fixed energies in MeV, one particle
+  # type and one angle, merge_reco: true; the sample of evaluate_reco is reconstructed with reco_args:
+  # --calibrateClusters)
   training_sample: null
+  # particles of the training samples used for the training (empty: all), e.g. [gamma] to train on the photons of a
+  # sample of photons and pi0s shared with the photon ID (the script takes as true energy that of the particle with the
+  # highest momentum, whatever its type)
+  training_particles: []
   evaluation_sample: null
   reco_evaluation_sample: null
   # cluster collections to calibrate (EMB...: barrel, EMEC...: endcap)

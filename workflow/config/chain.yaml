@@ -11,8 +11,11 @@
 #                       config (configuration file of the MLPF gun format), see utils/generate_multiparticle_gun.py
 #   particles           gun and displaced_photons: list of particles (default e-)
 #   energies            gun: list of energies (MeV), one point per energy
-#   energy_range        gun: [min, max] (MeV), energy uniform in the range
-#   energy_bins         gun and displaced_photons: edges (MeV) of energy intervals; the jobs cycle over the intervals
+#   energy_range        gun and displaced_photons: [min, max] (MeV), energy uniform in the range (displaced_photons:
+#                       uniform in log(E))
+#   energy_distribution gun with energy_range: uniform (default) or log (momentum uniform in log(p), continuous,
+#                       the same number of particles in each decade; the gun is then generated as HepMC3 files by
+#                       utils/generate_particle_gun.py, since ddsim can only do uniform)
 #   thetas              gun: list of polar angles (degrees, default 90), one point per angle
 #   theta_range         gun: [min, max] (degrees), theta uniform in the range
 #   processes           pythia8: list of processes, i.e. names of the command files of FCC-config without .cmd
@@ -62,21 +65,23 @@ calibration:
   targets: [gdml, xml, x0, neighbours, noise, sampling, upstream]
   use: []
 
-# MVA calibration of the clusters (doMVATraining), trained on the sample training and evaluated on clusters (models
-# applied in Python) and on clusters_smallSWcluster (the same events, calibrated in the reconstruction)
+# MVA calibration of the clusters (doMVATraining), trained on the photons of the samples training (shared with the
+# photon ID, up to 105 GeV) and training_highE (105-200 GeV), and evaluated on clusters (models applied in Python) and
+# on clusters_smallSWcluster (the same events, calibrated in the reconstruction)
 mva:
   targets: [train, evaluate, evaluate_reco]
-  training_sample: training
+  training_sample: [training, training_highE]
+  training_particles: [gamma]
   evaluation_sample: clusters
   reco_evaluation_sample: clusters_smallSWcluster
   device: cpu
 
 # photon ID: performance on the independent sample photonid_evaluation, with the scores computed in its reconstruction
 # by the BDT (here the models of FCCSW; with photonid: targets: [train, evaluate] and reco: data_from_workflow:
-# [photonid] the models trained on production) and by TRAPPIST (models of FCCSW)
+# [photonid] the models trained on the sample training) and by TRAPPIST (models of FCCSW)
 photonid:
   targets: [evaluate]
-  training_sample: production
+  training_sample: training
   evaluation_sample: photonid_evaluation
   evaluation_methods: [bdt, trappist]
 
@@ -85,18 +90,30 @@ _drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTa
                         MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
 
 samples:
-  # doClustersForMVATraining
+  # doProductionSim + doProductionReco: photons and pi0s for the training of the MVA calibration (photons only) and of
+  # the photon ID, momentum uniform in log(p)
   training:
-    particles: [gamma]
+    particles: [gamma, pi0]
     energy_range: [100, 105000]
+    energy_distribution: log
     theta_range: [40, 140]
     events: 300000
+    drop_hits: *drop_hits
+    reco: true
+  # doClustersForMVATraining: photons above the range of training, for the MVA calibration up to 200 GeV (with the
+  # same number of photons per unit of log(E) as training: 300000 * ln(200/105) / ln(1050) ~ 28000, within 1%)
+  training_highE:
+    particles: [gamma]
+    energy_range: [105000, 200000]
+    energy_distribution: log
+    theta_range: [40, 140]
+    events: 28000
     drop_hits: *drop_hits
     reco: true
   # doClustersForMVAEvaluation
   clusters:
     particles: [gamma]
-    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000, 135000, 180000]
     events: 5000
     reco: true
   # doClustersWithCalibrations
@@ -111,18 +128,12 @@ samples:
     theta_range: [155, 170]
     events: 10
     reco: true
-  # doProductionSim + doProductionReco
-  production:
-    particles: [gamma, pi0]
-    energy_range: [100, 105000]
-    events: 100000
-    drop_hits: *drop_hits
-    reco: true
-  # photons and pi0s for the evaluation of the photon ID, independent of the training sample (production), reconstructed
-  # with the MVA calibration, the photon ID (BDT) and TRAPPIST (which needs the reconstruction of resolved pi0s)
+  # photons and pi0s for the evaluation of the photon ID, independent of the training sample, reconstructed with the
+  # MVA calibration, the photon ID (BDT) and TRAPPIST (which needs the reconstruction of resolved pi0s)
   photonid_evaluation:
     particles: [gamma, pi0]
     energy_range: [100, 105000]
+    theta_range: [40, 140]
     events: 20000
     drop_hits: *drop_hits
     reco: true

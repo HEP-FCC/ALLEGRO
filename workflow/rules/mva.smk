@@ -9,7 +9,10 @@
 #
 # The training sample has a continuous energy spectrum (e.g. photons with energy_range), the evaluation sample has
 # fixed energies (energies: [...]) at one angle and for one particle type. Both are samples of the configuration
-# ("samples"), named in mva: training_sample and mva: evaluation_sample.
+# ("samples"), named in mva: training_sample and mva: evaluation_sample. The training can use several samples (e.g.
+# a common one with the photon ID up to 105 GeV and a smaller one at higher energies), and only some of their
+# particles (mva: training_particles, e.g. [gamma] for a sample of photons and pi0s: train_calibration.py takes as
+# true energy that of the particle with the highest momentum, whatever its type).
 # The scripts write in models/, plots/ and data/ of the directory where they run: here <outdir>/mva, so that the
 # evaluation reads the models of the training. The plots (training history, feature importance, response and
 # resolution vs energy, fits at each energy) are in <outdir>/mva/plots.
@@ -49,8 +52,8 @@ def mva_models(ext):
     return [f"{MVA_DIR}/models/lgbm_calibration-{c}-energy-0-1000{MVA_SUFFIX}.{ext}" for c in MVA_CLUSTERS]
 
 
-def mva_sample(key):
-    name = MVA_CFG.get(key)
+def mva_sample(key, name=None):
+    name = name or MVA_CFG.get(key)
     if not name or name not in (config.get("samples") or {}):
         raise ValueError(f"mva: {key}: {name} is not one of the samples of the configuration")
     if not has_reco(name):
@@ -61,11 +64,32 @@ def mva_sample(key):
     return name
 
 
-def mva_reco_files(name):
-    """Reconstructed files of a sample: one per point, or those of the single jobs with merge_reco: false"""
+def mva_training_samples():
+    """Names of the samples of mva: training_sample (one name or a list), after checking them"""
+    names = MVA_CFG.get("training_sample")
+    names = names if isinstance(names, (list, tuple)) else [names]
+    return [mva_sample("training_sample", name) for name in names]
+
+
+def mva_reco_files(name, particles=None):
+    """Reconstructed files of a sample: one per point, or those of the single jobs with merge_reco: false; only the
+    points of the given particles if particles is not empty"""
+    points = list(reco_table(name))
+    if particles:
+        table = sim_table(sim_sample(name))
+        points = [p for p in points if table[p]["point"].get("particle") in particles]
+        if not points:
+            raise ValueError(f"mva: the sample {name} has none of the training_particles {list(particles)}")
     if merges_reco(name):
-        return [f"{OUTDIR}/{name}/reco/{p}.root" for p in reco_table(name)]
-    return [f for p in reco_table(name) for f in chunk_files("reco", name, p)]
+        return [f"{OUTDIR}/{name}/reco/{p}.root" for p in points]
+    return [f for p in points for f in chunk_files("reco", name, p)]
+
+
+def mva_training_files():
+    """Reconstructed files of the training: those of the points of mva: training_particles of all the training
+    samples"""
+    particles = MVA_CFG.get("training_particles") or []
+    return [f for name in mva_training_samples() for f in mva_reco_files(name, particles)]
 
 
 def mva_reco_log(name):
@@ -130,7 +154,7 @@ rule mva_train:
     # Training of one BDT per cluster collection on the clusters of the training sample. The script also plots the
     # training history and the importance of the input features, and saves the inputs in data/.
     input:
-        reco=lambda wc: mva_reco_files(mva_sample("training_sample")),
+        reco=lambda wc: mva_training_files(),
     output:
         onnx=mva_models("onnx"),
         txt=mva_models("txt"),
@@ -148,7 +172,7 @@ rule mva_train:
         extra=mva_extra_features(),
         # log of one reconstruction job, from which the script prints the settings of the clustering (a log is not
         # an output known to Snakemake, so it is not an input: it is used if it exists)
-        recolog=lambda wc: mva_reco_log(mva_sample("training_sample")),
+        recolog=lambda wc: mva_reco_log(mva_training_samples()[0]),
     shell:
         # the paths are made absolute, since the script runs in the directory of its outputs
         "mkdir -p {MVA_DIR}/models {MVA_DIR}/plots {MVA_DIR}/data; "

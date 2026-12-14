@@ -147,7 +147,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `reconstruct` | `reconstruction.smk` | `run_digi_reco.py` on a block of events of the merged simulation | |
 | `gdml` | `geometry.smk` | GDML file of the detector | |
 | `calibration_xml` | `geometry.smk` | compact files of the ECAL barrel for the calibrations | yes |
-| `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo with the drift chamber without its layers, or Geant4) | |
+| `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo, which needs DD4hep with AIDASoft/DD4hep#1753, or Geant4) | |
 | `material_plots` | `geometry.smk` | X0 plots from the material scans | yes |
 | `neighbour_map` | `maps.smk` | neighbour map of a set of calorimeters | |
 | `ecal_barrel_noise` | `maps.smk` | geometry of the simulated ECAL barrel (dry run of ddsim, compact file), capacitances and electronics noise of its cells | |
@@ -262,7 +262,12 @@ on two reconstructed samples of the configuration, given in the section `mva`:
 
 - `targets`: the steps to run, `train`, `evaluate` and/or `evaluate_reco`;
 - `training_sample`: sample with a continuous energy spectrum, e.g. photons with `energy_range: [100, 105000]` and
-  `theta_range: [40, 140]` (`training` in `config/chain.yaml`);
+  `theta_range: [40, 140]`, or a list of samples: in `config/chain.yaml`, `training` (photons and pi0s up to 105 GeV,
+  shared with the photon ID) and `training_highE` (photons of 105-200 GeV, to calibrate up to 200 GeV), both with
+  `energy_distribution: log`;
+- `training_particles`: particles of the training samples used for the training (default: all), e.g. `[gamma]` for
+  a sample of photons and pi0s (`train_calibration.py` takes as true energy that of the particle with the highest
+  momentum, whatever its type);
 - `evaluation_sample`: sample at fixed energies (`energies: [...]`), with one particle type and one angle (`clusters`
   in `config/chain.yaml`), on which `evaluate` applies the models in Python (`test_calibration.py`);
 - `reco_evaluation_sample`: sample of the same kind reconstructed with `--calibrateClusters` (`clusters_smallSWcluster`
@@ -308,7 +313,8 @@ the shower shape parameters of the cluster. It is trained with `ALLEGRO/pi0_phot
 
 - `targets`: the steps to run, `train` (train the models) and/or `evaluate` (measure their performance);
 - `training_sample`: sample with photons and pi0s, e.g. `particles: [gamma, pi0]` with `energy_range: [100, 105000]`
-  (`production` in `config/chain.yaml`); the leading cluster of each event is used;
+  and `theta_range: [40, 140]` (`training` in `config/chain.yaml`, whose photons also train the MVA calibration); the
+  leading cluster of each event is used;
 - `evaluation_sample`: another sample of photons and pi0s, reconstructed with `--runPhotonID`
   (`photonid_evaluation` in `config/chain.yaml`), on which `evaluate`
   (`pi0_photon_identification/evaluate_pid.py`) reads the score computed in the reconstruction by `PhotonIDTool`
@@ -353,7 +359,9 @@ links to the models trained here. The training sample must not use them (`--runP
 A sample has a generator and a list of points; each point is split in jobs (chunks):
 
 - `gun`: particle gun of ddsim, one point per particle, energy and theta (`energies`, `thetas`), or with energy and/or
-  theta uniform in a range (`energy_range`, `theta_range`);
+  theta uniform in a range (`energy_range`, `theta_range`). With `energy_distribution: log` the momentum is uniform in
+  log(p) (as many particles in each decade): ddsim cannot do it, so the particles are generated first as HepMC3 files
+  by `utils/generate_particle_gun.py` (same angles as the gun of ddsim, from the origin), which ddsim reads;
 - `pythia8`: events generated with Pythia8 with the command files of FCC-config, one point per process, e.g.
   `processes: [p8_ee_Zud_ecm91, p8_ee_ZH_ecm240]` (`FCCee/Generator/Pythia8/<process>.cmd`);
 - `whizard`: events generated with Whizard (hadronised with Pythia6, as in the official FCC-ee samples) with the cards
@@ -402,11 +410,12 @@ options.
 | `doUpDownStreamCorrections` (`runParallel.py --upstream`) | `upstream` |
 | `useUpdatedCalibrations = True` in `runParallel.py` | `calibration: use: [sampling, upstream]` |
 | `doStudySFvsETheta` | `sampling_vs_energy`, `sampling_vs_theta` |
-| `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training` and `clusters` of `config/chain.yaml` |
+| `doProductionSim`, `doProductionReco` | sample `training` of `config/chain.yaml` (photons and pi0s, shared by the MVA calibration and the photon ID) |
+| `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training_highE` and `clusters` of `config/chain.yaml` |
 | `doMVATraining` (LightGBM, `mva_cluster_calibrations`) | `mva: targets: [train]` |
 | `test_calibration.py` in `mva_cluster_calibrations` | `mva: targets: [evaluate]` |
 | `doMVAEvaluationReco` (`workflow/run_all_chain.sh` only; `evaluate_calibration_reco.py` in `mva_cluster_calibrations`) | `mva: targets: [evaluate_reco]`, on the sample `clusters_smallSWcluster` |
-| `doPhotonIDTraining` (`workflow/run_all_chain.sh` only; `train_BDT.py` in `pi0_photon_identification/bdt`) | `photonid: targets: [train]`, on the sample `production` |
+| `doPhotonIDTraining` (`workflow/run_all_chain.sh` only; `train_BDT.py` in `pi0_photon_identification/bdt`) | `photonid: targets: [train]`, on the sample `training` |
 | `doPhotonIDEvaluation` (`workflow/run_all_chain.sh` only; `evaluate_pid.py` in `pi0_photon_identification`) | `photonid: targets: [evaluate]`, on the sample `photonid_evaluation` |
 | `useTrainedModels` (`workflow/run_all_chain.sh` only) | `reco: data_from_workflow: [mva, photonid]` |
 
@@ -416,8 +425,9 @@ options.
 | `--sim --thetaMinMax TMIN TMAX` | `theta_range: [TMIN, TMAX]` |
 | `--reco --simInput DIR` | `reco: true` (and `sim_from: <sample>` to reuse the simulation of another sample) |
 | `--clusters` | `reco: true` |
-| `--simprod` | `energy_range: [100, 105000]`, `drop_hits: [...]` (see `config/chain.yaml`) |
-| `--simprod --energyBins B1 B2 ...` | `energy_bins: [B1, B2, ...]` |
+| `--simprod` | `energy_range: [100, 105000]`, `energy_distribution: log`, `drop_hits: [...]` (see `config/chain.yaml`) |
+| `--simprod --energyMinMax EMIN EMAX` | `energy_range: [EMIN, EMAX]` |
+| `--simprod --no-logEnergy` | `energy_distribution: uniform` (default of the workflow) |
 | `--simprod --hepmcGun=OPTIONS` | `generator: displaced_photons`, `generator_args: "OPTIONS"` |
 | `--recprod` | `reco: true` |
 | `-j N` | `threads: N` |
