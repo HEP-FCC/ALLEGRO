@@ -139,6 +139,8 @@ rule photonid_train:
         # optional JSON file with the parameters of the LightGBM training, instead of those of the script
         training_params=lambda wc: f"--trainingParams {os.path.abspath(PHOTONID_CFG['training_params'])}"
         if PHOTONID_CFG.get("training_params") else "",
+        # other options of train_BDT.py (photonid: train_args), e.g. --preselection
+        extra=PHOTONID_CFG.get("train_args") or "",
     shell:
         # the jobs of the cluster collections write in the same directories (models/ and plots/, with the collection in
         # the names of the files): --overwriteDir lets the script use an existing directory
@@ -146,7 +148,7 @@ rule photonid_train:
         "set -- {params.erange}; "
         "OMP_NUM_THREADS={threads} {PHOTONID_RUN} {input.script} --clusters {wildcards.clusters} --gamma $GAMMA "
         "--pi0 $PI0 --emin $1 --emax $2 --device {params.device} --splitSeed {params.seed} {params.training_params} "
-        "--outdir $(realpath -m {PHOTONID_DIR}) --overwriteDir &> $LOG"
+        "{params.extra} --outdir $(realpath -m {PHOTONID_DIR}) --overwriteDir &> $LOG"
 
 
 rule photonid_evaluate:
@@ -179,9 +181,12 @@ rule photonid_evaluate:
         ebins=" ".join(str(e) for e in PHOTONID_CFG.get("evaluation_energy_bins") or [0, 2, 5, 10, 20, 40, 60, 80, 105]),
         effs=" ".join(str(e) for e in PHOTONID_CFG.get("working_points") or [0.8, 0.9, 0.95]),
         compare=lambda wc, input: f"--compare {os.path.abspath(input.compare[0])}" if input.compare else "",
+        # other options of evaluate_pid.py (photonid: evaluation_args), e.g. --preselection
+        extra=PHOTONID_CFG.get("evaluation_args") or "",
     shell:
         "LOG=$(realpath -m {log}); GAMMA=$(realpath {input.gamma}); PI0=$(realpath {input.pi0}); "
         "set -- {params.erange}; "
         "{PHOTONID_RUN} {input.script} --method {params.method} --clusters {wildcards.clusters} --gamma $GAMMA "
         "--pi0 $PI0 --emin $1 --emax $2 --energyBins {params.ebins} --efficiencies {params.effs} {params.compare} "
-        "--outdir $(realpath -m {PHOTONID_DIR}/evaluation) &> $LOG"
+        # --label: the names of the outputs do not depend on the options (e.g. -presel with --preselection)
+        "{params.extra} --label {wildcards.clusters} --outdir $(realpath -m {PHOTONID_DIR}/evaluation) &> $LOG"

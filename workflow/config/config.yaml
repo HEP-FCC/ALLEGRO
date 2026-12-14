@@ -195,6 +195,11 @@ photonid:
   mem_mb: 16000
   split_seed: 12345
   training_params: null
+  # other options of train_BDT.py and evaluate_pid.py, e.g. the preselection of TRAPPIST (both samples reconstructed
+  # with --reconstructPi0s true --saveCells): train_args: "--preselection --reweight energy theta", evaluation_args:
+  # "--preselection"
+  train_args: ""
+  evaluation_args: ""
   # directory of train_BDT.py (null: ALLEGRO/pi0_photon_identification/bdt; evaluate_pid.py is in the one above) and
   # Python of the virtual environment with LightGBM and ONNX (null: venv/bin/python of that directory if it exists,
   # otherwise that of mva: python)

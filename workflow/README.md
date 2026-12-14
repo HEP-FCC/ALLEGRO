@@ -410,7 +410,8 @@ options.
 | `doUpDownStreamCorrections` (`runParallel.py --upstream`) | `upstream` |
 | `useUpdatedCalibrations = True` in `runParallel.py` | `calibration: use: [sampling, upstream]` |
 | `doStudySFvsETheta` | `sampling_vs_energy`, `sampling_vs_theta` |
-| `doProductionSim`, `doProductionReco` | sample `training` of `config/chain.yaml` (photons and pi0s, shared by the MVA calibration and the photon ID) |
+| `doClustersForPhotonIDTraining` | sample `training` of `config/chain.yaml` (photons and pi0s, shared by the MVA calibration and the photon ID) |
+| `doProductionSim`, `doProductionReco` | sample `production` (photons, momentum uniform in log(p), theta 40-140 degrees; in `workflow/run_all_chain.sh`, not in `config/chain.yaml`) |
 | `doClustersForMVATraining`, `doClustersForMVAEvaluation` | samples `training_highE` and `clusters` of `config/chain.yaml` |
 | `doMVATraining` (LightGBM, `mva_cluster_calibrations`) | `mva: targets: [train]` |
 | `test_calibration.py` in `mva_cluster_calibrations` | `mva: targets: [evaluate]` |

@@ -31,7 +31,8 @@
 #   doClustersForMVAEvaluation: models, plots and results in $runname/mva/{models,plots,data}. The samples are
 #   produced if needed, also if doClustersForMVATraining and doClustersForMVAEvaluation are 0;
 # - doPhotonIDTraining (not in utils/run_all_chain.sh) trains the photon ID BDT with
-#   ALLEGRO/pi0_photon_identification/bdt/train_BDT.py on the photons and pi0s of doProductionReco: models and plots in
+#   ALLEGRO/pi0_photon_identification/bdt/train_BDT.py on the photons and pi0s of doClustersForPhotonIDTraining: models
+#   and plots in
 #   $runname/photonid/{models,plots}; the sample is produced and reconstructed if needed;
 # - doMVAEvaluationReco (not in utils/run_all_chain.sh) evaluates the MVA calibration applied in the reconstruction of
 #   doClustersWithCalibrations (response and resolution vs energy): results in $runname/mva/evaluation_reco;
@@ -72,8 +73,11 @@ doStudySFvsETheta=0
 doNoiseMaps=1
 # calculate up/downstream corrections
 doUpDownStreamCorrections=0
+# production of photons and pi0s, momentum uniform in log(p), theta 40-140 degrees, for the training of the MVA energy
+# calibration (photons) and of the photon ID
+doClustersForPhotonIDTraining=0
 # produce photon samples for training the MVA energy calibration above 105 GeV (up to 200 GeV); below, the photons of
-# the production sample (doProductionSim, doProductionReco) are used
+# the sample for the photon ID training (doClustersForPhotonIDTraining) are used
 doClustersForMVATraining=0
 # train the energy MVA calibration (LightGBM, with ALLEGRO/mva_cluster_calibrations; device: cpu or gpu)
 doMVATraining=0
@@ -87,7 +91,7 @@ doMVAEvaluationReco=0
 # produce clusters adding also output of MVA calibration and photonID tool
 doClustersWithCalibrations=0
 # train the photon ID BDT (LightGBM, with ALLEGRO/pi0_photon_identification/bdt; device: cpu or gpu) on the photons
-# and pi0s of the production sample (doProductionSim, doProductionReco)
+# and pi0s of doClustersForPhotonIDTraining
 doPhotonIDTraining=0
 photonIDDevice=cpu
 # evaluate the photon ID (score computed in the reconstruction) on an independent sample of photons and pi0s
@@ -209,7 +213,7 @@ add_sample() {
     cat >> $config
     nsamples=$((nsamples + 1))
 }
-if (( doProductionSim > 0 || doProductionReco > 0 || doClustersForMVATraining > 0 || doMVATraining > 0 || doPhotonIDTraining > 0 )); then
+if (( doClustersForPhotonIDTraining > 0 || doClustersForMVATraining > 0 || doMVATraining > 0 || doPhotonIDTraining > 0 )); then
     # photons and pi0s for the training of the MVA calibration (photons only) and of the photon ID, momentum uniform in
     # log(p): runParallel.py --nEvt 300000 --particles gamma pi0 --simprod/--recprod --thetaMinMax 40 140
     add_sample <<EOF
@@ -220,7 +224,21 @@ if (( doProductionSim > 0 || doProductionReco > 0 || doClustersForMVATraining > 
     theta_range: [40, 140]
     events: 300000
     drop_hits: *drop_hits
-    reco: $(yesno $((doProductionReco + doClustersForMVATraining + doMVATraining + doPhotonIDTraining)))
+    reco: true
+EOF
+fi
+if (( doProductionSim > 0 || doProductionReco > 0 )); then
+    # generic production of photons, momentum uniform in log(p):
+    # runParallel.py --nEvt 300000 --particles gamma --simprod/--recprod --thetaMinMax 40 140
+    add_sample <<EOF
+  production:
+    particles: [gamma]
+    energy_range: [100, 105000]
+    energy_distribution: log
+    theta_range: [40, 140]
+    events: 300000
+    drop_hits: *drop_hits
+    reco: $(yesno $doProductionReco)
 EOF
 fi
 if (( doClustersForMVATraining > 0 || doMVATraining > 0 )); then

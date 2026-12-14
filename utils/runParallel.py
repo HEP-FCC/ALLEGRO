@@ -66,22 +66,32 @@ extraRecoArgs = "--saveCells"
 thetaMin = None
 thetaMax = None
 
-# Energy intervals of the simulation production (MeV): the jobs cycle over
-# [energyBins[i], energyBins[i+1]], to populate the low energies better than
-# a single uniform interval. None = the default 100 MeV - 105 GeV.
-energyBins = None
+# Energy range of the simulation production (MeV), --energyMinMax
+energyMin = 100
+energyMax = 105000
 
 # Simulation production with a different vertex in every event: each job
 # writes its own HepMC3 file with generate_displaced_photons.py (seed =
-# job seed, energy interval of the job) and ddsim reads it instead of using
+# job seed, energy range of the production) and ddsim reads it instead of using
 # the particle gun. The string holds extra options for the generator,
 # separated by commas so that the command line has no spaces or quotes
 # (e.g. "--mode=surface,--lambdaMax=65"); None = particle gun.
 hepmcGunArgs = None
 hepmcGenerator = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'generate_displaced_photons.py')
 
+# Simulation production with the momentum uniform in log(p) (default, a
+# continuous spectrum with the same number of particles in each decade), which
+# the particle gun of ddsim cannot do: each job writes its own HepMC3 file with
+# generate_particle_gun.py (one particle per event from the origin, same
+# angles as the gun, seed = job seed, whole energy range) and ddsim reads it
+# (as energy_distribution: log in the workflow). False (--no-logEnergy): the
+# particle gun of ddsim, momentum uniform in p.
+logEnergy = True
+particleGunGenerator = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'generate_particle_gun.py')
+
 # PDG codes of the particle names, for the HepMC3 generator
-pdgCodes = {'gamma': 22, 'e-': 11, 'e+': -11, 'mu-': 13, 'mu+': -13, 'pi0': 111, 'pi+': 211, 'pi-': -211}
+pdgCodes = {'gamma': 22, 'e-': 11, 'e+': -11, 'mu-': 13, 'mu+': -13, 'pi0': 111, 'pi+': 211, 'pi-': -211,
+            'kaon+': 321, 'kaon-': -321, 'kaon0L': 130, 'neutron': 2112, 'proton': 2212}
 
 def executeCmd(cmd):
     print("Running", cmd)
@@ -104,6 +114,49 @@ def nParallelJobs(issim):
 # the configuration common to all versions from ../ALLEGRO_common/run_digi_reco_common.py
 detectorVersion = "o1_v03"
 fccConfigAllegroDir = os.path.join(os.environ.get("FCCCONFIG", "../FCC-config/FCCee"), "FullSim", "ALLEGRO")
+
+# steering file of ddsim: that of FCC-config for the detector (crossing angle boost, all the hits of the drift chamber
+# kept, detailed shower mode), on top of which the steering file written by ddsimSteeringArg in <outDir>/python
+# sets the detailed shower mode only with saveRawHitInfo, removes the crossing angle boost for the particle guns (the
+# gun of ddsim, the single photons of --hepmcGun, as displaced_photons in the workflow, and the single particles of
+# --logEnergy) and drops the hits of the detectors of --simprod.
+# The options on the command line of ddsim (detector, gun, events, seed, ...) have precedence over the steering file.
+# None (--simSteering none): the defaults of ddsim
+simSteeringFile = os.path.join(fccConfigAllegroDir, f"ALLEGRO_{detectorVersion}", f"SteeringFile_ALLEGRO_{detectorVersion}.py")
+
+
+def ddsimSteeringArg(outdir, dropHits=(), particleGun=True):
+    """--steeringFile argument of ddsim, with the steering file of the simulation written in <outdir>/python (the
+    same for all the jobs; written atomically, since the jobs run in parallel). particleGun: events of a particle gun,
+    simulated without the crossing angle boost of the steering file of FCC-config"""
+    lines = ["# steering file of ddsim written by runParallel.py"]
+    if simSteeringFile:
+        # ddsim executes the steering file with its own dictionaries: the base file is executed in a dictionary of
+        # its own, and its SIM is taken from there
+        lines += [f'_base = "{os.path.abspath(simSteeringFile)}"',
+                  '_baseGlobals = {"__file__": _base}',
+                  'exec(compile(open(_base).read(), _base, "exec"), _baseGlobals)',
+                  'SIM = _baseGlobals["SIM"]']
+    else:
+        lines += ["from DDSim.DD4hepSimulation import DD4hepSimulation",
+                  "SIM = DD4hepSimulation()"]
+    lines.append(f"SIM.enableDetailedShowerMode = {saveRawHitInfo}")
+    if particleGun:
+        lines.append("SIM.crossingAngleBoost = 0.0")
+    if dropHits:
+        lines += ["from g4units import GeV",
+                  'SIM.filter.filters["rejectCollection"] = dict(name="EnergyDepositMinimumCut/1TeV", parameter={"Cut": 1000.0*GeV})']
+        lines += [f'SIM.filter.mapDetFilter["{det}"] = "rejectCollection"' for det in dropHits]
+    text = "\n".join(lines) + "\n"
+    name = "sim_steering" + ("_drophits" if dropHits else "") + ("" if particleGun else "_boost")
+    path = os.path.join(outdir, "python", f"{name}.py")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not (os.path.isfile(path) and open(path).read() == text):
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    return f" --steeringFile {path}"
 
 # copy the official reconstruction scripts to outdir, keeping their relative location, so that the
 # calibration constants can be changed for this production without modifying FCC-config.
@@ -253,7 +306,7 @@ class SimulationJobProcessor(JobProcessor):
                 print(f"unmerged sim file already produced: {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root")
                 return True
         #
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMinRad} --gun.thetaMax {thetaMaxRad} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMinRad} --gun.thetaMax {thetaMaxRad} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()}{ddsimSteeringArg(self.outdir)} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}.log"
         return executeCmd(cmd)
 
     # not sure we need to explicitly implement this?
@@ -350,7 +403,7 @@ class SamplingJobProcessor(JobProcessor):
             thetaMin = radians(self.thetaMin)
             thetaMax = radians(self.thetaMax)
             thetaStr = f"thetaMinMax_{thetaMin:.1f}_{thetaMax:.1f}"
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_calibration.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()}{ddsimSteeringArg(self.outdir)} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_calibration.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_energy_{energy}_{thetaStr}_particle_{particle}_jobid_{jobId}_sim.log"
         result = executeCmd(cmd)
         if result.returncode != 0:
             return result
@@ -461,7 +514,7 @@ class UpstreamJobProcessor(JobProcessor):
         else:
             thetaMin = radians(85.)
             thetaMax = radians(95.)
-        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_upstream.xml &> {self.outdir}/log/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.log"
+        cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energy}*MeV --gun.momentumMax {energy}*MeV --gun.thetaMin {thetaMin} --gun.thetaMax {thetaMax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.root --random.enableEventSeed --random.seed {jobId}{ddsimThreadsArg()}{ddsimMergeArg()}{ddsimSteeringArg(self.outdir)} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/DectEmptyMaster.xml $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/{xmlfileECal}_upstream.xml &> {self.outdir}/log/{self.output_tag}_energy_{energy}_theta_{theta}_particle_{particle}_jobid_{jobId}_sim.log"
         result = executeCmd(cmd)
         if result.returncode != 0:
             print(result)
@@ -603,11 +656,8 @@ class SimulationProductionJobProcessor(ProductionJobProcessor):
         # thetamax = radians(40.)
         # do not use hardcoded value, rather take them from command line
         # (only for the particle gun: with --hepmcGun the generator sets the directions)
-        energymin = 100
-        energymax = 105000
-        if energyBins is not None:
-            ibin = (jobId - 1) % (len(energyBins) - 1)
-            energymin, energymax = energyBins[ibin], energyBins[ibin + 1]
+        energymin = energyMin
+        energymax = energyMax
         # energymax = 22000
         # energymin = 105000
         # energymax = 200000
@@ -615,9 +665,6 @@ class SimulationProductionJobProcessor(ProductionJobProcessor):
 
         # cmd = f"ddsim --enableGun --gun.distribution uniform --gun.momentumMin {energymin}*MeV --gun.momentumMax {energymax}*MeV --gun.thetaMin {thetamin} --gun.thetaMax {thetamax} --gun.particle {particle} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_particle_{particle}_jobid_{jobId}.log"
 
-        # first, create the steering file
-        executeCmd(f"mkdir -p {self.outdir}/python")
-        steeringScript = f"{self.outdir}/python/{self.output_tag}_particle_{particle}_jobid_{jobId}_steersim.py"
         if hepmcGunArgs is not None:
             # per-event vertices: generate the events of this job in a HepMC3 file
             executeCmd(f"mkdir -p {self.outdir}/hepmc")
@@ -629,26 +676,28 @@ class SimulationProductionJobProcessor(ProductionJobProcessor):
                 print(f"HepMC3 generation failed for job {jobId}")
                 return ret
             gunArgs = f"--inputFiles {hepmcFile}"
+        elif logEnergy:
+            # momentum uniform in log(p): generate the particles of this job in a HepMC3 file
+            executeCmd(f"mkdir -p {self.outdir}/hepmc")
+            hepmcFile = f"{self.outdir}/hepmc/{self.output_tag}_particle_{particle}_jobid_{jobId}.hepmc3"
+            ret = executeCmd(f"{sys.executable} {particleGunGenerator} -n {nevt} -o {hepmcFile} --seed {seed} --pdg {pdgCodes[particle]} "
+                             f"--momentumMin {energymin/1000.} --momentumMax {energymax/1000.} --thetaMin {thetaMin} --thetaMax {thetaMax} "
+                             f"&> {self.outdir}/log/{self.output_tag}_particle_{particle}_jobid_{jobId}_hepmc.log")
+            if ret is not None and ret.returncode != 0:
+                print(f"HepMC3 generation failed for job {jobId}")
+                return ret
+            gunArgs = f"--inputFiles {hepmcFile}"
         else:
             thetamin = radians(thetaMin)
             thetamax = radians(thetaMax)
             gunArgs = f"--enableGun --gun.distribution uniform --gun.momentumMin {energymin}*MeV --gun.momentumMax {energymax}*MeV --gun.thetaMin {thetamin} --gun.thetaMax {thetamax} --gun.particle {particle}"
-        cmd = f"ddsim {gunArgs} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} --dumpSteeringFile > {steeringScript}"
-        executeCmd(cmd)
-
-        # hack steering file if we need to drop some collection
+        # hits of these detectors not saved (with a filter in the steering file); particle gun of ddsim or single
+        # particles of --hepmcGun or --logEnergy: no crossing angle boost
         dropDetectorHits = ["VertexBarrel", "VertexEndcap", "DCH_v2", "SiWrB", "SiWrD", "MuonTaggerBarrel", "MuonTaggerEndcap_positive", "MuonTaggerEndcap_negative", "LumiCal"]
-        if len(dropDetectorHits)>0:
+        if jobId == 1:
             print("WARNING: will not save detector hits for the following collections")
             print(dropDetectorHits)
-            appendToFile(steeringScript, '')
-            appendToFile(steeringScript, '## Custom filters')
-            appendToFile(steeringScript, 'SIM.filter.filters["rejectCollection"] = dict(name="EnergyDepositMinimumCut/1TeV", parameter={"Cut": 1000.0*GeV})')
-        for det in dropDetectorHits:
-            appendToFile(steeringScript, 'SIM.filter.mapDetFilter["%s"] = "rejectCollection"' % det)
-
-        # run sim
-        cmd = f"ddsim --steeringFile {steeringScript} &> {self.outdir}/log/{self.output_tag}_particle_{particle}_jobid_{jobId}.log"
+        cmd = f"ddsim {gunArgs} --numberOfEvents {nevt} --outputFile {self.outdir}/root/{self.output_tag}_particle_{particle}_jobid_{jobId}.root --random.enableEventSeed --random.seed {seed}{ddsimThreadsArg()}{ddsimMergeArg()}{ddsimSteeringArg(self.outdir, dropDetectorHits, particleGun=True)} --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml {self.extra_args} &> {self.outdir}/log/{self.output_tag}_particle_{particle}_jobid_{jobId}.log"
         return executeCmd(cmd)
 
 
@@ -827,8 +876,8 @@ def run_production(jobProcessor, particles, nEvt, nEvtMaxPerJob, do_preprocess, 
 
 
 def main():
-    global nThreads, mergeCaloContributions
-    # the jobs read module-level settings changed below (thetaMin, energyBins, hepmcGunArgs, ...):
+    global nThreads, mergeCaloContributions, simSteeringFile, energyMin, energyMax, logEnergy
+    # the jobs read module-level settings changed below (thetaMin, energyMin, hepmcGunArgs, ...):
     # they must be forked, not re-imported (default since Python 3.14 on Linux is forkserver)
     mp.set_start_method('fork')
     parser = argparse.ArgumentParser()
@@ -839,6 +888,9 @@ def main():
     parser.add_argument('--mergeCaloContributions', default=mergeCaloContributions, action=argparse.BooleanOptionalAction,
                         help='merge in ddsim the calorimeter hit contributions of the same MCParticle (much smaller simulation files; '
                              '--no-mergeCaloContributions e.g. for event displays of the shower hits)')
+    parser.add_argument('--simSteering', default=simSteeringFile, type=str,
+                        help=f'steering file of ddsim, on top of which the detailed shower mode, the crossing angle boost and the hits to drop '
+                             f'are set (default: that of FCC-config, {simSteeringFile}); none for the defaults of ddsim')
     parser.add_argument('--energies', default=[], action='extend', nargs='*', type=int, help='energies to process')
     theta_group = parser.add_mutually_exclusive_group()
     theta_group.add_argument('--thetas', default=None, action='extend', nargs='*', type=int, help='thetas (in degrees) to process. If not supplied, will use 90 degrees')
@@ -858,12 +910,16 @@ def main():
     parser.add_argument('--runPhotonID', action='store_true', help='run photon ID algorithm', default=False)
     parser.add_argument('--reconstructPi0s', action='store_true', help='reconstruct resolved pi0 candidates', default=False)
 
-    parser.add_argument('--energyBins', default=None, nargs='+', type=float, help='simprod: energy interval edges (MeV), the jobs cycle over the intervals')
+    parser.add_argument('--energyMinMax', default=[energyMin, energyMax], nargs=2, type=float, metavar=('ENERGY_MIN', 'ENERGY_MAX'),
+                        help=f'simprod: energy range (MeV, default {energyMin} {energyMax})')
     parser.add_argument('--maxEventsPerJob', default=None, type=int, help='simprod: maximum number of events per job')
     parser.add_argument('--hepmcGun', default=None, type=str, nargs='?', const='',
                         help='simprod: instead of the particle gun, generate per job a HepMC3 file with a different vertex in every event '
                              '(generate_displaced_photons.py); optional value: extra generator options separated by commas, '
                              'e.g. --hepmcGun=--mode=surface,--lambdaMax=65')
+    parser.add_argument('--logEnergy', default=logEnergy, action=argparse.BooleanOptionalAction,
+                        help='simprod: momentum uniform in log(p) in the range of --energyMinMax (default; the particle gun is generated '
+                             'per job as a HepMC3 file by generate_particle_gun.py); --no-logEnergy: particle gun of ddsim, uniform in p')
 
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--sim', action='store_true', help='run the generation/simulation with ddsim')
@@ -898,18 +954,29 @@ def main():
         parser.error(f'--threads must be a divisor of nCores={nCores}')
     nThreads = args.threads
     mergeCaloContributions = args.mergeCaloContributions
+    simSteeringFile = None if args.simSteering.lower() in ("none", "") else args.simSteering
+    if simSteeringFile and not os.path.isfile(simSteeringFile):
+        parser.error(f'steering file {simSteeringFile} not found (--simSteering)')
 
-    global energyBins, hepmcGunArgs
-    energyBins = args.energyBins
+    global hepmcGunArgs
+    energyMin, energyMax = args.energyMinMax
+    if not 0 < energyMin <= energyMax:
+        parser.error('--energyMinMax: the energies must be positive, with ENERGY_MIN <= ENERGY_MAX')
     hepmcGunArgs = args.hepmcGun
+    # --hepmcGun: generate_displaced_photons.py, already uniform in log(E)
+    logEnergy = args.logEnergy and args.simprod and hepmcGunArgs is None
+    if args.simprod and args.thetas is not None:
+        parser.error('--simprod: use --thetaMinMax (or the default of 90 degrees), not --thetas')
+    if logEnergy:
+        unknown = [p for p in (args.particles or ["e-"]) if p not in pdgCodes]
+        if unknown:
+            parser.error(f'--logEnergy: no PDG code for {unknown} (--no-logEnergy for the particle gun of ddsim)')
     if hepmcGunArgs is not None:
         if not args.simprod:
             parser.error('--hepmcGun is only implemented for --simprod')
         unknown = [p for p in args.particles if p not in pdgCodes]
         if unknown:
             parser.error(f'--hepmcGun: no PDG code for {unknown}')
-    if energyBins is not None and len(energyBins) < 2:
-        parser.error('--energyBins needs at least two edges')
 
     thetas = None
     global thetaMin, thetaMax
