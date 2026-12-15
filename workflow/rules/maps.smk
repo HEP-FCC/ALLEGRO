@@ -3,7 +3,6 @@
 #
 # Produces in the data folder (<outdir>/data, or reco: data_folder:), i.e. the --dataFolder of the reconstruction:
 #   neighbours_map_<calorimeters>.root                         neighbours of each cell
-#   ecalBarrelNumbersForNoise.json, logs/dryRunForNoise.log    geometry of the ECAL barrel for its noise
 #   capacitances_perSource_ecalbarrel.root, capacitances_ecalendcap.root, noise_capa_ecal{barrel,endcap}/
 #                                                              capacitances and electronics noise of the ECAL cells
 #   cellNoise_map_electronicsNoiseLevel_<calorimeters>.root    noise of each cell
@@ -81,17 +80,17 @@ def ecal_barrel_noise_sf(wc):
 
 
 rule ecal_barrel_noise:
-    # Electronics noise of the cells of the ECAL barrel, in three steps (as in noise_maps/createNoiseMaps.sh), one
+    # Electronics noise of the cells of the ECAL barrel, for the numbers of the simulated ECAL barrel (radii, planes,
+    # inclination, absorber and PCB thicknesses, active material, lengths of the layers, merging of the cells: the
+    # numbers of the geometry written by the rule gdml), in two steps (as in noise_maps/createNoiseMaps.sh), one
     # after the other in the same log, each starting with a line "=== <step>: <script>":
-    # - numbers of the simulated ECAL barrel (radii, planes, inclination, absorber and PCB thicknesses, active
-    #   material, from a dry run of ddsim without events; lengths of the layers and merging of the cells, from the
-    #   compact file of the ECAL barrel);
     # - capacitances of the cells (traces, shields, detector), with some plots;
     # - electronics noise of the cells, from their capacitances (ENC of the preamplifier vs capacitance, charge per MeV
     #   from the sampling fractions and the active material).
-    # Only the last step depends on the sampling fractions, but the first two take less than 2 minutes: one rule for
-    # the three steps, run again all together when the geometry or the sampling fractions change.
+    # Only the last step depends on the sampling fractions, but the first one takes less than 2 minutes: one rule for
+    # the two steps, run again all together when the geometry or the sampling fractions change.
     input:
+        geometry=CONSTANTS_FILE,
         # an input function can return an empty list: the rule then has no such input
         sf=ecal_barrel_noise_sf,
     output:
@@ -99,10 +98,7 @@ rule ecal_barrel_noise:
         capacitancesNoise=f"{DATA_DIR}/noise_capa_ecalbarrel/capacitances_ecalbarrel.root",
         capacitances=f"{DATA_DIR}/capacitances_perSource_ecalbarrel.root",
         plots=expand(f"{DATA_DIR}/capa_{{source}}.{{ext}}", source=["detector", "shield", "trace"], ext=["pdf", "png"]),
-        geometry=f"{DATA_DIR}/ecalBarrelNumbersForNoise.json",
-        dryrun=f"{DATA_DIR}/logs/dryRunForNoise.log",
     log:
-        # the log of the dry run of ddsim is the output dryrun, read by getECalBarrelNumbersForNoise.py
         f"{DATA_DIR}/logs/ecal_barrel_noise.log",
     benchmark:
         f"{DATA_DIR}/benchmarks/ecal_barrel_noise.tsv"
@@ -111,18 +107,14 @@ rule ecal_barrel_noise:
     params:
         # absolute path, since the job changes directory
         sf=lambda wc, input: f"--sampling-fractions {os.path.abspath(input.sf[0])}" if input.sf else "",
+        geometry=lambda wc, input: os.path.abspath(input.geometry),
     shell:
-        "LOG=$(realpath -m {log}); DRYRUN=$(realpath -m {output.dryrun}); cd {DATA_DIR}; "
-        "echo '=== geometry: dry run of ddsim (log in {output.dryrun})' > $LOG; "
-        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --runType run &> $DRYRUN; "
-        "(echo; echo '=== geometry: getECalBarrelNumbersForNoise.py') >> $LOG; "
-        "python -u {ALLEGRO_DIR}/noise_maps/getECalBarrelNumbersForNoise.py --log $DRYRUN "
-        "--xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output ecalBarrelNumbersForNoise.json >> $LOG 2>&1; "
-        "(echo; echo '=== capacitances: create_capacitance_file_ecalbarrel.py') >> $LOG; "
+        "LOG=$(realpath -m {log}); cd {DATA_DIR}; "
+        "echo '=== capacitances: create_capacitance_file_ecalbarrel.py' > $LOG; "
         "python -u {ALLEGRO_DIR}/noise_maps/create_capacitance_file_ecalbarrel.py "
-        "--geometry ecalBarrelNumbersForNoise.json >> $LOG 2>&1; "
+        "--geometry {params.geometry} >> $LOG 2>&1; "
         "(echo; echo '=== noise: create_noise_file_ecalbarrel.py') >> $LOG; "
-        "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json "
+        "python -u {ALLEGRO_DIR}/noise_maps/create_noise_file_ecalbarrel.py --geometry {params.geometry} "
         "{params.sf} >> $LOG 2>&1"
 
 

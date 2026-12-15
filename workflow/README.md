@@ -145,12 +145,12 @@ HTCondor (`localrules` in the `Snakefile`).
 | `merge` | `merge.smk` | `hadd` of the simulation or reconstruction files of the jobs of a point | |
 | `reco_scripts` | `reconstruction.smk` | copy of the reconstruction scripts of FCC-config for a sample, with its constants | yes |
 | `reconstruct` | `reconstruction.smk` | `run_digi_reco.py` on a block of events of the merged simulation | |
-| `gdml` | `geometry.smk` | GDML file of the detector | |
+| `gdml` | `geometry.smk` | GDML file of the detector, and numbers of the geometry (`geometry/getGeometryNumbers.py`) for the noise of the ECAL barrel and the event display | |
 | `calibration_xml` | `geometry.smk` | compact files of the ECAL barrel for the calibrations | yes |
 | `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo, which needs DD4hep with AIDASoft/DD4hep#1753, or Geant4) | |
 | `material_plots` | `geometry.smk` | X0 plots from the material scans | yes |
 | `neighbour_map` | `maps.smk` | neighbour map of a set of calorimeters | |
-| `ecal_barrel_noise` | `maps.smk` | geometry of the simulated ECAL barrel (dry run of ddsim, compact file), capacitances and electronics noise of its cells | |
+| `ecal_barrel_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL barrel, for the numbers of the simulated geometry (`gdml`) | |
 | `ecal_endcap_noise` | `maps.smk` | capacitances and electronics noise of the cells of the ECAL endcap | |
 | `noise_map` | `maps.smk` | noise of each cell of a set of calorimeters | |
 | `data_link` | `maps.smk` | links with the names of the maps expected by the reconstruction | yes |
@@ -222,11 +222,11 @@ A step runs only when a target or another step needs it, and its outputs are in 
 | file | content |
 |---|---|
 | `geometry/<detector>.gdml` | GDML file of the detector |
+| `geometry/<detector>.constants.json` | numbers of the geometry (dimensions, layers, readout segmentation), from the log of the ddsim run that writes the GDML file (`geometry/logs/gdml.log`) and from the compact files: used by the noise of the ECAL barrel and by the event display calodisplay |
 | `geometry/xml/<ecal barrel>_{calibration,upstream}.xml` | compact files of the ECAL barrel for the two calibrations |
 | `geometry/plots/{x0,lambda,depth}_vs_{costheta,theta}[_pos]_{tracker,ecal,all}.{pdf,png}` | material scans (`geometry/root`: their ROOT files) |
 | `data/neighbours_map_*.root` | neighbour maps |
 | `data/cellNoise_map_*.root`, `data/noise_capa_ecal{barrel,endcap}/`, `data/*capacitances*.root` | noise maps, electronics noise and capacitances of the cells (made as by `noise_maps/createNoiseMaps.sh`, with the sampling fractions of the workflow with `calibration: use: [sampling]`) |
-| `data/ecalBarrelNumbersForNoise.json` | geometry of the ECAL barrel used for its noise (from a dry run of ddsim, `data/logs/dryRunForNoise.log`) |
 | `sampling/SF.json` | sampling fractions of the reference point (`calibration: sampling: reference`, by default the last one) |
 | `sampling/fractions/<point>/` | sampling fractions (`SF.json`) and plots of each point |
 | `sampling/histograms/<point>.root` | histograms of the energy deposited in the layers |

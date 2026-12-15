@@ -1,9 +1,12 @@
 # geometry.smk
-# files derived from the description of the detector in k4geo: GDML file, compact files of the ECAL barrel for
-# the calibration, material scans (X0 plots)
+# files derived from the description of the detector in k4geo: GDML file and numbers of the geometry, compact files
+# of the ECAL barrel for the calibration, material scans (X0 plots)
 #
 # Produces in <outdir>/geometry:
 #   <detector>.gdml                                  GDML file of the full detector
+#   <detector>.constants.json                        numbers of the geometry (dimensions, layers, readout
+#                                                    segmentation), for the noise of the ECAL barrel and the event
+#                                                    display
 #   xml/<ecal barrel>_{calibration,upstream}.xml     ECAL barrel for the sampling fractions and for the corrections
 #   root/out_material_scan_<part>.root               material scan of <part> = tracker, ecal or all
 #   python/material_scan_<part>.py                   ... and its steering file (with the scan of TGeo)
@@ -14,21 +17,29 @@
 # --forcerun <rule> (the steps that depend on their outputs then follow), or remove their outputs.
 
 GDML_FILE = f"{OUTDIR}/geometry/{DETECTOR_NAME}.gdml"
+CONSTANTS_FILE = f"{OUTDIR}/geometry/{DETECTOR_NAME}.constants.json"
 
 
 rule gdml:
-    # a run of ddsim without events, which only loads the geometry and writes it
+    # a run of ddsim without events, which only loads the geometry and writes it; then the numbers of the geometry
+    # (geometry/getGeometryNumbers.py), from its log (the ECAL barrel as built by the detector constructor) and from
+    # the compact files (constants and readout segmentations), used by the noise of the ECAL barrel (rule
+    # ecal_barrel_noise) and by the event display (calodisplay)
     output:
-        GDML_FILE,
+        gdml=GDML_FILE,
+        constants=CONSTANTS_FILE,
     log:
-        f"{OUTDIR}/geometry/logs/gdml.log",
+        ddsim=f"{OUTDIR}/geometry/logs/gdml.log",
+        numbers=f"{OUTDIR}/geometry/logs/geometry_numbers.log",
     benchmark:
         f"{OUTDIR}/geometry/benchmarks/gdml.tsv"
     resources:
         mem_mb=4000,
     shell:
-        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --geometry.dumpGDML {output} "
-        "--runType run &> {log}"
+        "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/{DETECTOR} --geometry.dumpGDML {output.gdml} "
+        "--runType run &> {log.ddsim}; "
+        "python -u {ALLEGRO_DIR}/geometry/getGeometryNumbers.py --log {log.ddsim} "
+        "--ecal-barrel-xml $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml --output {output.constants} &> {log.numbers}"
 
 
 rule calibration_xml:
