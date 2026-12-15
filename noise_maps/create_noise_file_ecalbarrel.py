@@ -38,7 +38,7 @@ from math import floor
 
 ## CLI arguments
 parser = argparse.ArgumentParser(description="Calculate the electronics noise of the cells of the ECAL barrel vs theta")
-parser.add_argument("--geometry", help="json file with the geometry numbers (from getECalBarrelNumbersForNoise.py): "
+parser.add_argument("--geometry", help="json file with the geometry numbers (from geometry/getGeometryNumbers.py): "
                     "active material and name of the detector (default: LAr, ALLEGRO_o1_v03)")
 parser.add_argument("--sampling-fractions", help="json file with the sampling fractions of the layers (e.g. SF.json of "
                     "the sampling fraction calibration, with a list SF); default: those of the reconstruction of the "

@@ -2,10 +2,10 @@
 # output is saved in ROOT file with given filename
 #
 # execute script with
-# python create_capacitance_file_ecalbarrel.py [--geometry ecalBarrelNumbersForNoise.json]
+# python create_capacitance_file_ecalbarrel.py [--geometry <detector>.constants.json]
 #
 # the geometry and segmentation numbers written below are those of ALLEGRO_o1_v03; with --geometry they are
-# replaced by those of the current geometry, extracted with getECalBarrelNumbersForNoise.py
+# replaced by those of the current geometry, extracted with geometry/getGeometryNumbers.py
 #
 # Update 2025 (J. Pekkanen): PCB dimensions of the CERN PCBv2, capacitance per length of the shields and of the
 # signal traces measured on PCBv2, number of shields per pad fixed, dielectric between signal pad and absorber
@@ -13,7 +13,7 @@
 #
 # Update December 2026 (G. Marchiori), with respect to create_capacitance_file_theta_update2025.py:
 # - geometry and segmentation of the simulated detector, from a dry run of ddsim and from the compact file
-#   (getECalBarrelNumbersForNoise.py, --geometry), so that the noise corresponds to the simulated cells
+#   (geometry/getGeometryNumbers.py, --geometry), so that the noise corresponds to the simulated cells
 # - lengths of the layers along the electrode from k4geo, used directly (before: PCBv2 cell lengths converted to
 #   radial lengths with sin(inclination) and back with inclinedTotal/activeTotal, giving lengths 8.7% too long)
 # - signal trace lengths: the trace of a layer runs over the layers behind it (extraction from the back), starting
@@ -43,7 +43,7 @@ gStyle.SetOptStat(0)
 
 ## CLI
 parser = argparse.ArgumentParser(description="Calculate the capacitances of the cells of the ECAL barrel vs theta")
-parser.add_argument("--geometry", help="json file with the geometry numbers (from getECalBarrelNumbersForNoise.py)")
+parser.add_argument("--geometry", help="json file with the geometry numbers (from geometry/getGeometryNumbers.py)")
 parser.add_argument("--verbose", action=argparse.BooleanOptionalAction, default=True,
                     help="print the inputs of the calculation and the capacitances at theta = 90 degrees (default: on)")
 parser.add_argument("--debug", action="store_true", help="print also the numbers of each theta bin")
@@ -73,7 +73,7 @@ theta_merging = 4  # in mergedCells_Theta, all other positions should be filled 
 module_merging = 2  # in mergedModules, all elements should be equal to 2
 active_material = "LAr"  # active material of the calorimeter (LAr or LKr)
 
-# Numbers of the current geometry, extracted with getECalBarrelNumbersForNoise.py
+# Numbers of the current geometry, extracted with geometry/getGeometryNumbers.py
 if args.geometry:
     print("Reading geometry parameters from", args.geometry)
     with open(args.geometry) as f:

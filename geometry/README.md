@@ -5,6 +5,26 @@
 3. execute script: `python printConstants.py`
 
 
+# Numbers of the geometry for the noise and the event display
+
+`getGeometryNumbers.py` writes in a json file the numbers of the geometry of the detector (dimensions, layers, readout
+segmentation) used by the scripts of the noise of the ECAL barrel (`noise_maps/create_capacitance_file_ecalbarrel.py`
+and `noise_maps/create_noise_file_ecalbarrel.py`, with `--geometry`) and by the event display
+[calodisplay](https://github.com/giovannimarchiori/calodisplay) (with `--constants`, or found automatically as
+`<geometry>.constants.json` next to its geometry file). They are taken from the log of a dry run of ddsim (the ECAL
+barrel as built by its detector constructor) and from the compact files loaded with DD4hep (constants and parameters of
+the readout segmentations); the dry run can be the one that writes the GDML file of the detector, from which the
+geometry of the event display is made. With the Key4hep environment set up:
+
+```
+ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml \
+      --geometry.dumpGDML ALLEGRO_o1_v03.gdml --runType run > ALLEGRO_o1_v03_gdml.log 2>&1
+python getGeometryNumbers.py --log ALLEGRO_o1_v03_gdml.log    # writes ALLEGRO_o1_v03.constants.json
+```
+
+The keys of the json file and their sources are described at the beginning of the script.
+
+
 # Material scans
 
 The amount of material (in radiation lengths, interaction lengths and cm) crossed by straight lines from the origin, as

@@ -25,7 +25,7 @@ nThreads=8
 # much smaller simulation files; 0 e.g. for the event displays of the shower hits
 mergeCaloContributions=1
 
-# create GDML for event display
+# create GDML for event display, and the json file with the geometry constants for the event display
 doGDML=0
 # create xml files needed for sampling and upstream/downstream correction studies
 doCalibrationFiles=0
@@ -73,6 +73,10 @@ doProductionReco=0
 # folder from which the chain is run: the steps that change folder come back here
 rundir=$PWD
 
+# json file with the constants of the geometry (for the event display and the noise of the ECAL barrel), written by
+# the GDML step or, if that is not run, by the noise step
+geometryConstants=$rundir/$runname/$xmlfileFullDet.constants.json
+
 # option of runParallel.py for the merging of the calorimeter hit contributions
 if (( mergeCaloContributions > 0 )); then mergeArg=--mergeCaloContributions; else mergeArg=--no-mergeCaloContributions; fi
 
@@ -112,6 +116,8 @@ exec_cmd() {
 if (( $doGDML > 0 )); then
     echo "Creating the GDML file of the detector..."
     exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --geometry.dumpGDML $runname/$xmlfileFullDet.gdml --runType run" "$runname/log/createGDML.log"
+    echo "Extracting geometry and segmentation parameters for the event display..."
+    exec_cmd "python -u ../ALLEGRO/geometry/getGeometryNumbers.py --log $runname/log/createGDML.log --ecal-barrel-xml $K4GEO/$xmldir/$xmlfileECal.xml --output $geometryConstants" "$runname/log/getGeometryNumbers.log"
 fi
 
 
@@ -265,29 +271,32 @@ if (( $doNoiseMaps > 0 )); then
     exec_cmd "cd $runname/data" /dev/null
 
     # the capacitances and the noise of the ECAL barrel are calculated for the simulated geometry, whose numbers are
-    # extracted from a dry run of the simulation and from the compact file of the ECAL barrel
-    echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
-    exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "../../log/dryRunForNoise.log"
-    echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/getECalBarrelNumbersForNoise.py --log ../../log/dryRunForNoise.log --xml $K4GEO/$xmldir/$xmlfileECal.xml --output ecalBarrelNumbersForNoise.json" "../../log/createNoiseMaps.log"
+    # extracted from a dry run of the simulation and from the compact file of the ECAL barrel; the GDML step, if run,
+    # has already written them from its own dry run
+    if (( $doGDML == 0 )); then
+        echo "Performing a dry run of the simulation (0 events) to obtain geometry parameters for the capacitance calculation..."
+        exec_cmd "ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/$xmldir/$xmlfileFullDet.xml --runType run" "../log/ddsimDryRun.log"
+        echo "Extracting geometry and segmentation parameters for the capacitance calculation..."
+        exec_cmd "python -u ../../../ALLEGRO/geometry/getGeometryNumbers.py --log ../log/ddsimDryRun.log --ecal-barrel-xml $K4GEO/$xmldir/$xmlfileECal.xml --output $geometryConstants" "../log/getGeometryNumbers.log"
+    fi
     echo "Creating the ecal barrel capacitance and noise histograms..."
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json" "../../log/createNoiseMaps.log" "append"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalbarrel.py --geometry $geometryConstants" "../log/createNoiseHists.log"
     noiseSFOption=
     if [ -n "$noiseSamplingFractions" ]; then
         noiseSFOption="--sampling-fractions $rundir/$noiseSamplingFractions"
     fi
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py --geometry ecalBarrelNumbersForNoise.json $noiseSFOption" "../../log/createNoiseMaps.log" "append"
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
-    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "../../log/createNoiseMaps.log" "append"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalbarrel.py --geometry $geometryConstants $noiseSFOption" "../log/createNoiseHists.log" "append"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_capacitance_file_ecalendcap_simple.py $xmldir/$xmlfileFullDet.xml" "../log/createNoiseHists.log" "append"
+    exec_cmd "python -u ../../../ALLEGRO/noise_maps/create_noise_file_ecalendcap.py $xmldir/$xmlfileFullDet.xml" "../log/createNoiseHists.log" "append"
 
     echo "Creating the ecal barrel noise map..."
-    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb" "../../log/createNoiseMap.log" "append"
+    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb" "../log/createNoiseMap.log"
 
     echo "Creating the ecal endcap noise map..."
-    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecale" "../../log/createNoiseMap.log" "append"
+    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecale" "../log/createNoiseMap.log" "append"
 
     echo "Creating the ecal+hcal noise map..."
-    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale hcalb hcale" "../../log/createNoiseMap.log" "append"
+    exec_cmd "k4run ../../../ALLEGRO/noise_maps/noise_map.py --detector $xmldir/$xmlfileFullDet.xml --subdetectors ecalb ecale hcalb hcale" "../log/createNoiseMap.log" "append"
 
     # names expected by the reconstruction (FCC-config), as on the FCCSW web site (see noise_maps/createNoiseMaps.sh):
     # the maps of the ECAL barrel and of ECAL+HCAL have already their names; ECAL endcap map
