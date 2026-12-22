@@ -1,26 +1,4 @@
 import logging
-import sys
-import os
-from functools import lru_cache
-
-
-def _configLogger(name, stdout=sys.stdout, filename=None, loglevel=logging.INFO):
-    # define a Handler which writes INFO messages or higher to the sys.stdout
-    logger = logging.getLogger(name)
-    logger.setLevel(loglevel)
-    if stdout:
-        console = logging.StreamHandler(stdout)
-        console.setLevel(loglevel)
-        console.setFormatter(logging.Formatter('[%(asctime)s] %(levelname)s: %(message)s'))
-        logger.addHandler(console)
-    if filename:
-        dirname = os.path.dirname(filename)
-        if dirname and not os.path.exists(dirname):
-            os.makedirs(os.path.dirname(filename))
-        logfile = logging.FileHandler(filename)
-        logfile.setLevel(loglevel)
-        logfile.setFormatter(logging.Formatter('[%(asctime)s] %(levelname)s: %(message)s'))
-        logger.addHandler(logfile)
 
 
 class ColoredLogger():
@@ -76,8 +54,3 @@ class ColoredLogger():
 
 _logger = ColoredLogger('weaver')
 
-
-@lru_cache(10)
-def warn_once(msg, logger=_logger):
-    # Keep track of 10 different messages and then warn again
-    logger.warning(msg)

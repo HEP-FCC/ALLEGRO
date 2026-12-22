@@ -1,35 +1,21 @@
-from os import path
-import sys
 
-# sys.path.append(
-#     path.abspath("/afs/cern.ch/work/m/mgarciam/private/geometric-algebra-transformer/")
-# )
-# sys.path.append(path.abspath("/mnt/proj3/dd-23-91/cern/geometric-algebra-transformer/"))
-from time import time
 from gatr import GATr, SelfAttentionConfig, MLPConfig
-from gatr.interface import embed_point, extract_scalar, extract_point, embed_scalar
-from torch_scatter import scatter_add, scatter_mean, scatter_max
+from gatr.interface import embed_point, embed_scalar
 import torch
 import torch.nn as nn
-from src.utils.save_features import save_features
-from src.logger.plotting_tools import PlotCoordinates
 import numpy as np
-from typing import Tuple, Union, List
 import dgl
-from src.logger.plotting_tools import PlotCoordinates
 from src.models.mlp_readout_layer import MLPReadout
+from src.utils.train_utils import build_optimizer
 
 import lightning as L
-from torch.optim.lr_scheduler import ReduceLROnPlateau, StepLR
-from src.layers.inference_oc import create_and_store_graph_output
+from torch.optim.lr_scheduler import ReduceLROnPlateau
 from xformers.ops.fmha import BlockDiagonalMask
-import os
 import wandb
 
 import torch.nn.functional as F
 import pandas as pd
 
-from sklearn.utils.class_weight import compute_class_weight
 
 import matplotlib.pyplot as plt
 from sklearn.metrics import roc_curve, roc_auc_score
@@ -91,7 +77,6 @@ class ExampleWrapper(L.LightningModule):
 
         self.readout = "sum"   # sum pooling: add features over all points
         self.MLP_layer = MLPReadout(16, 2)   # gives the final output decision
-
 
 
     def forward(self, g, step_count, mask, labels, eval="", return_train=False):
@@ -193,7 +178,6 @@ class ExampleWrapper(L.LightningModule):
         return loss
 
 
-
     def validation_step(self, batch, batch_idx):
         
         self.validation_step_outputs = [] 
@@ -230,7 +214,6 @@ class ExampleWrapper(L.LightningModule):
             }
 
             df = pd.DataFrame(data=d)
-            #print("dataframe: ", df)
             self.eval_df.append(df)
 
         acc = torch.mean(1.0 * (model_output_val.argmax(axis=1) == y.view(-1)))
@@ -238,7 +221,6 @@ class ExampleWrapper(L.LightningModule):
         self.log("loss_val_epoch", loss, on_step=False, on_epoch=True, sync_dist=True)
         # Log accuracy (for epoch-average)
         self.log("accuracy_val", acc, on_step=False, on_epoch=True, sync_dist=True)
-
 
 
         del loss
@@ -252,8 +234,6 @@ class ExampleWrapper(L.LightningModule):
 
 
     def on_train_epoch_start(self):
-        # if self.trainer.is_global_zero and self.current_epoch == 0:
-        #     self.stat_dict = {}
         self.make_mom_zero()
 
     def on_validation_epoch_start(self):
@@ -274,15 +254,11 @@ class ExampleWrapper(L.LightningModule):
         logits = torch.cat(self.val_logits)     # local
         labels = torch.cat(self.val_labels)     # local
 
-        #print("logits: ", logits)
-        #print("logitss size: ", logits.size())
 
         # gather from all ranks (= processes across different gpus)
         logits = self.all_gather(logits)
         labels = self.all_gather(labels)
 
-        #print("logits then: ", logits)
-        #print("logitss size then: ", logits.size())
 
         # only rank 0 (the main process) logs metrics
         if self.trainer.is_global_zero:
@@ -354,18 +330,16 @@ class ExampleWrapper(L.LightningModule):
             wandb.log(log_dict)
 
 
-
     def make_mom_zero(self):
         if self.current_epoch > 1 or self.args.predict:
             print("Making momentum 0")
             self.ScaledGooeyBatchNorm2_1.momentum = 0
             
-    # Optimizer is Adam, scheduler is ReduceLROnPlateau
+    # Optimizer from --optimizer/--start-lr (default Adam), scheduler is ReduceLROnPlateau
     def configure_optimizers(self):
-        optimizer = torch.optim.Adam(
-            filter(lambda p: p.requires_grad, self.parameters()), lr=self.args.start_lr
+        optimizer = build_optimizer(
+            self.args, filter(lambda p: p.requires_grad, self.parameters())
         )
-        print("Optimizer params:", filter(lambda p: p.requires_grad, self.parameters()))
         return {
             "optimizer": optimizer,
             "lr_scheduler": {
@@ -382,7 +356,6 @@ class ExampleWrapper(L.LightningModule):
 # to connect different hits (= graphs) in the same cluster ("number" in the batch)
 def obtain_batch_numbers(g):
     graphs_eval = dgl.unbatch(g)
-    #print("graphs_eval: ", graphs_eval)
     number_graphs = len(graphs_eval)
     batch_numbers = []
     for index in range(0, number_graphs):
@@ -391,8 +364,6 @@ def obtain_batch_numbers(g):
         batch_numbers.append(index * torch.ones(num_nodes))
         num_nodes = gj.number_of_nodes()
     batch = torch.cat(batch_numbers, dim=0)
-    #print("batch: ", batch)
-    #print("batch size: ", batch.size())
 
     return batch
 

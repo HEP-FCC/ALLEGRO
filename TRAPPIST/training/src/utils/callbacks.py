@@ -4,8 +4,6 @@ from lightning.pytorch.callbacks import (
     ModelCheckpoint,
     LearningRateMonitor,
 )
-from lightning.pytorch.profilers import AdvancedProfiler
-from src.layers.utils_training import FreezeClustering
 
 # callbacks for training step
 def get_callbacks(args):
@@ -23,19 +21,8 @@ def get_callbacks(args):
         checkpoint_callback,
         lr_monitor,
     ]
-    if args.freeze_clustering:
-            callbacks.append(FreezeClustering())
     return callbacks
 
-# trainer options:
-#profiler = AdvancedProfiler(dirpath=".", filename="perf_logs_train_23042024_2")
-#profiler=profiler,
-# accumulate_grad_batches=1,
-# resume_from_checkpoint=args.load_model_weig
-
-
-#profiler = AdvancedProfiler(dirpath="/eos/home-g/gkrzmanc/profiler/", fgatr_pf_eilename="profiler_eval_0705")
-#print("USING PROFILER")
 
 #callbacks for evaluation step
 def get_callbacks_eval(args):

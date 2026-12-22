@@ -77,7 +77,7 @@ srun --ntasks="$SLURM_NNODES" --ntasks-per-node=1 \
     --batch-size 128  \
     --start-lr 0.001 \
     --num-epochs 2 \
-    --optimizer ranger \
+    --optimizer adam \
     --log-wandb \
     --wandb-entity "${WANDB_ENTITY}" \
     --wandb-projectname "${WANDB_PROJECT}" \

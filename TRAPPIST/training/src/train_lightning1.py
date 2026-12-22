@@ -1,10 +1,7 @@
 #!/usr/bin/env python
 
 import os
-import ast
 import sys
-import torch
-from torch.utils.data import DataLoader
 import lightning as L
 from src.utils.parser_args import parser
 from lightning.pytorch.loggers import WandbLogger
@@ -13,12 +10,10 @@ from src.utils.train_utils import (
     train_load,
     test_load,
 )
-import wandb
 import glob 
 from src.utils.train_utils import get_samples_steps_per_epoch, model_setup, set_gpus
 from src.utils.load_pretrained_models import load_train_model, load_test_model
 from src.utils.callbacks import get_callbacks, get_callbacks_eval
-from lightning.pytorch.profilers import AdvancedProfiler
 
 
 def main():
@@ -38,7 +33,6 @@ def main():
     # Set up model
     model = model_setup(args, data_config)
     gpus, dev = set_gpus(args)
-    #profiler = AdvancedProfiler(dirpath=".", filename="perf_logs_28112024")
     
     
     # start logger

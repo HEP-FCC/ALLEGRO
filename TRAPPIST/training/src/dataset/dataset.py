@@ -1,19 +1,9 @@
-import os
 import copy
-import json
 import numpy as np
-import awkward as ak
 import torch.utils.data
-import time
 
-from functools import partial
 from concurrent.futures.thread import ThreadPoolExecutor
-from src.data.tools import _pad
 from src.data.fileio import _read_files
-from src.data.preprocess import (
-    AutoStandardizer,
-    WeightMaker,
-)
 from src.dataset.functions_graph import create_graph
 
 def _preprocess(table, options):
@@ -192,7 +182,6 @@ class _SimpleIter(object):
 
     def get_data(self, i):
         # inputs
-        # X = {k: self.table["_" + k][i].copy() for k in self._data_config.input_names}
         X = {k: self.table[k][i] for k in self.table.fields}
 
         [g, features_partnn], mc_energy, pi0_angle, pi0_distance, graph_empty = create_graph(
@@ -200,7 +189,6 @@ class _SimpleIter(object):
         )
 
         return [g, features_partnn], mc_energy, pi0_angle, pi0_distance, graph_empty
-        # return X, False
 
 
 class SimpleIterDataset(torch.utils.data.IterableDataset):
