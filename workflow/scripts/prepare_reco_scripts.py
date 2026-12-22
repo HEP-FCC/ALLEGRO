@@ -11,11 +11,29 @@ assignment is changed, keeping its indentation. Each constant must be assigned e
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 
 # functions shared with the other steps that use the calibration constants (same directory as this script)
 from calibration_constants import reco_constants, set_constants
+
+
+def set_detector(steering, detector):
+    """Read the detector from the compact file detector in the steering file: its assignments of path_to_detector
+    (directory, prepended to the files of detectors_to_use) and of detectors_to_use"""
+    with open(steering) as f:
+        text = f.read()
+    patterns = {
+        "path_to_detector": (r"^path_to_detector = .*$", f"path_to_detector = {os.path.dirname(detector)!r} + '/'"),
+        "detectors_to_use": (r"^detectors_to_use = \[[^\]]*\]", f"detectors_to_use = [{os.path.basename(detector)!r}]"),
+    }
+    for name, (pattern, line) in patterns.items():
+        text, n = re.subn(pattern, lambda m: line, text, flags=re.M)
+        if n != 1:
+            raise ValueError(f"{steering}: {n} assignments of {name} found instead of 1")
+    with open(steering, "w") as f:
+        f.write(text)
 
 
 def main():
@@ -26,12 +44,22 @@ def main():
     parser.add_argument("--constants", default="{}", help="JSON dictionary {name: value} of the constants to change")
     parser.add_argument("--sampling-fractions", help="SF.json with the sampling fractions of the ECAL barrel")
     parser.add_argument("--corrections", help="corr_params_1d.json with the upstream and downstream corrections")
+    parser.add_argument("--detector", help="compact file of the detector read by the reconstruction, instead of that of "
+                        "k4geo set in the steering file (path_to_detector and detectors_to_use)")
     args = parser.parse_args()
 
     src = os.path.join(args.fccconfig, "FullSim", "ALLEGRO")
     for sub, name in [(f"ALLEGRO_{args.version}", "run_digi_reco.py"), ("ALLEGRO_common", "run_digi_reco_common.py")]:
         os.makedirs(os.path.join(args.outdir, sub), exist_ok=True)
         shutil.copyfile(os.path.join(src, sub, name), os.path.join(args.outdir, sub, name))
+
+    if args.detector:
+        steering = os.path.join(args.outdir, f"ALLEGRO_{args.version}", "run_digi_reco.py")
+        try:
+            set_detector(steering, os.path.abspath(args.detector))
+        except ValueError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
 
     common = os.path.join(args.outdir, "ALLEGRO_common", "run_digi_reco_common.py")
     try:

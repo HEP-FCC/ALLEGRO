@@ -85,6 +85,9 @@ def sim_inputs(wc):
     if wc.sample in CALIB_XML:
         # calibration samples (see common.smk): the compact file of the ECAL barrel made by the rule calibration_xml
         inputs["xml"] = CALIB_XML[wc.sample]
+    elif DETECTOR_INPUT:
+        # with ecal_barrel_replacement, the compact file of the detector made by detector_compact
+        inputs["detector"] = DETECTOR_INPUT
     return inputs
 
 

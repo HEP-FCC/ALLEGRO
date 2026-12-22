@@ -1,0 +1,26 @@
+# ALLEGRO_o2_v01 instead of ALLEGRO_o1_v03: straw tube tracker instead of the drift chamber, longer silicon wrapper,
+# HCAL of ALLEGRO_o1_v04; same ECAL barrel and endcaps as ALLEGRO_o1_v03 (see the section "Detector" of README.md).
+# To be given after chain.yaml (and its test version), whose values it overrides, e.g. from run/:
+#   ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml \
+#       ../ALLEGRO/workflow/config/o2_v01.yaml --config outdir=chain_o2_v01
+detector: FCCee/ALLEGRO/compact/ALLEGRO_o2_v01/ALLEGRO_o2_v01.xml
+reco:
+  # reconstruction of FCC-config for o2_v01 (digitization of the straw tubes)
+  detector_version: o2_v01
+  # the data folder of FCCSW for o2_v01 has no models (MVA calibration, photon ID, TRAPPIST): those not trained by the
+  # workflow are taken from that of o1_v03, which has the same ECAL
+  data_files_url: https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03
+calibration:
+  # the ECAL barrel included by ALLEGRO_o2_v01.xml is that of ALLEGRO_o1_v03
+  ecal_barrel_xml: ../ALLEGRO_o1_v03/ECalBarrel_thetamodulemerged
+# hits not saved in the large productions (as _drop_hits of chain.yaml), with the straw tubes (STT_o1_v01) instead of
+# the drift chamber (DCH_v2)
+_drop_hits_o2: &drop_hits_o2 [VertexBarrel, VertexEndcap, STT_o1_v01, SiWrB, SiWrD, MuonTaggerBarrel,
+                              MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+samples:
+  training:
+    drop_hits: *drop_hits_o2
+  training_highE:
+    drop_hits: *drop_hits_o2
+  photonid_evaluation:
+    drop_hits: *drop_hits_o2

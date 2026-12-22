@@ -20,7 +20,11 @@ from k4FWCore.parseArgs import parser
 defaultECalBarrelXML="ECalBarrel_thetamodulemerged.xml"
 parser.add_argument("--trackeronly", action="store_true", help="Do material scan only for tracker", default=False)
 parser.add_argument("--ecalonly", action="store_true", help="Do material scan only for ecal", default=False)
-parser.add_argument("--ecalbarrelXML", default=defaultECalBarrelXML, type=str)
+parser.add_argument("--ecalbarrelXML", default=defaultECalBarrelXML, type=str,
+                    help="compact file of the ECAL barrel (--ecalonly), in the directory of ALLEGRO_o1_v03 or absolute")
+parser.add_argument("--detector", default="FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml", type=str,
+                    help="compact file of the full detector (without --trackeronly and --ecalonly), relative to $K4GEO "
+                    "or absolute")
 
 opts = parser.parse_known_args()[0]
 trackeronly = opts.trackeronly
@@ -28,7 +32,7 @@ ecalonly = opts.ecalonly
 if trackeronly and ecalonly:
     print("ERROR: trackeronly and ecalonly cannot be set simultaneously")
     exit
-ecalbarrelXML = "FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/" + opts.ecalbarrelXML
+ecalbarrelXML = os.path.join("FCCee/ALLEGRO/compact/ALLEGRO_o1_v03", opts.ecalbarrelXML)  # absolute paths are kept
 
 # DD4hep geometry service
 # parse the given xml file
@@ -51,7 +55,7 @@ elif ecalonly:
         'FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ECalEndcaps_Turbine_o1_v03.xml',
     ]
 else:
-    detcards = ['FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml']
+    detcards = [opts.detector]
 geoservice.detectors = [
     os.path.join(path_to_detectors, detcard) for detcard in detcards  # absolute paths are kept as they are
 ]

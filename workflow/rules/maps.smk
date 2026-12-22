@@ -55,6 +55,8 @@ NOISE_FILES = [f"{DATA_DIR}/cellNoise_map_electronicsNoiseLevel_{m}.root" for m 
 
 
 rule neighbour_map:
+    input:
+        DETECTOR_INPUT,
     output:
         f"{DATA_DIR}/neighbours_map_{{calos}}.root",
     log:
@@ -120,6 +122,8 @@ rule ecal_barrel_noise:
 
 rule ecal_endcap_noise:
     # capacitances and electronics noise of the cells of the ECAL endcap
+    input:
+        DETECTOR_INPUT,
     output:
         capacitances=f"{DATA_DIR}/capacitances_ecalendcap.root",
         noise=f"{DATA_DIR}/noise_capa_ecalendcap/elecNoise_ecalendcap.root",

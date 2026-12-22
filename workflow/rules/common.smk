@@ -47,18 +47,54 @@ DETECTOR_NAME = Path(DETECTOR).stem
 
 # Calibration chain: "or {}" because an empty section of a YAML file is read as None
 CALIB_CFG = config.get("calibration") or {}
-# compact file of the ECAL barrel (without .xml), in the directory of the compact file of the full detector
+# compact file of the ECAL barrel included by the compact file of the full detector (without .xml), relative to the
+# directory of the latter, e.g. ../ALLEGRO_o1_v03/ECalBarrel_thetamodulemerged for ALLEGRO_o2_v01, which includes the
+# ECAL barrel of ALLEGRO_o1_v03. Snakemake cannot read the include itself: $K4GEO is known only inside the jobs.
+# The calibration samples (ECAL barrel alone) are simulated with the DectEmptyMaster.xml of its directory.
 ECAL_BARREL_XML = CALIB_CFG.get("ecal_barrel_xml", "ECalBarrel_thetamodulemerged")
+# its directory, relative to $K4GEO (that of the detector for a name without directory)
+ECAL_BARREL_DIR = os.path.normpath(os.path.join(DETECTOR_DIR, os.path.dirname(ECAL_BARREL_XML)))
+ECAL_BARREL_INCLUDED = f"$K4GEO/{ECAL_BARREL_DIR}/{Path(ECAL_BARREL_XML).name}.xml"
+# Another ECAL barrel in place of that of the detector (ecal_barrel_replacement: its compact file, absolute or relative
+# to the directory where the workflow runs), e.g. with another absorber or active material: the rule detector_compact
+# (geometry.smk) writes in <outdir>/geometry/compact a copy of the compact file of the detector with this ECAL barrel,
+# a copy of the latter and a link to the DectDimensions.xml of the directory of the replaced ECAL barrel (read by
+# write_calibration_xml.py); the steps that load the full detector or the ECAL barrel use these files.
+ECAL_BARREL_REPLACEMENT = config.get("ecal_barrel_replacement")
+if ECAL_BARREL_REPLACEMENT:
+    ECAL_BARREL_REPLACEMENT = os.path.abspath(ECAL_BARREL_REPLACEMENT)
+    if not ECAL_BARREL_REPLACEMENT.endswith(".xml") or not os.path.isfile(ECAL_BARREL_REPLACEMENT):
+        raise ValueError(f"ecal_barrel_replacement: {ECAL_BARREL_REPLACEMENT} is not an existing .xml file")
+# name (without .xml) of the ECAL barrel in the names of the derived files (e.g. <name>_calibration.xml)
+ECAL_BARREL_NAME = Path(ECAL_BARREL_REPLACEMENT).stem if ECAL_BARREL_REPLACEMENT else Path(ECAL_BARREL_XML).name
+DETECTOR_K4GEO = DETECTOR
+COMPACT_DIR = f"{OUTDIR}/geometry/compact"
+DETECTOR_COMPACT = f"{COMPACT_DIR}/{DETECTOR_NAME}.xml" if ECAL_BARREL_REPLACEMENT else None
+# the files made by detector_compact, inputs of the jobs that read them (none without replacement)
+DETECTOR_INPUT = ([DETECTOR_COMPACT, f"{COMPACT_DIR}/{ECAL_BARREL_NAME}.xml", f"{COMPACT_DIR}/DectDimensions.xml"]
+                  if ECAL_BARREL_REPLACEMENT else [])
+# The commands of the rules read the compact file of the detector as $K4GEO/{DETECTOR} (or {DETECTOR} for the scripts
+# that prepend $K4GEO), and those of the ECAL barrel as $K4GEO/{DETECTOR_DIR}/DectEmptyMaster.xml and
+# $K4GEO/{DETECTOR_DIR}/{ECAL_BARREL_XML}.xml. Snakemake runs a job again when the text of its command in the rule
+# changes: so that the existing productions are not made again, these commands are unchanged, and the variables are
+# set here for the directory of the ECAL barrel and for the files of detector_compact (paths relative to $K4GEO,
+# computed in the job).
+DETECTOR_DIR = ECAL_BARREL_DIR
+ECAL_BARREL_XML = Path(ECAL_BARREL_XML).name
+if ECAL_BARREL_REPLACEMENT:
+    DETECTOR = f"$(realpath -m --relative-to=$K4GEO {os.path.abspath(DETECTOR_COMPACT)})"
+    ECAL_BARREL_XML = (f"$(realpath -m --relative-to=$K4GEO/{DETECTOR_DIR} "
+                       f"{os.path.abspath(COMPACT_DIR)}/{ECAL_BARREL_NAME})")
 # results of the calibration chain used by the following steps instead of the constants of the scripts
 CALIB_USE = set(CALIB_CFG.get("use") or [])
 # samples of the calibration chain, and compact file of the ECAL barrel with which each of them is simulated
 # (produced by the rule calibration_xml of geometry.smk): the sampling fractions, those at several energies and at
 # several angles (to check that they do not depend on them), and the upstream and downstream corrections
 CALIB_XML = {
-    "sampling": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_XML}_calibration.xml",
-    "sampling_vs_energy": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_XML}_calibration.xml",
-    "sampling_vs_theta": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_XML}_calibration.xml",
-    "upstream": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_XML}_upstream.xml",
+    "sampling": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_NAME}_calibration.xml",
+    "sampling_vs_energy": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_NAME}_calibration.xml",
+    "sampling_vs_theta": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_NAME}_calibration.xml",
+    "upstream": f"{OUTDIR}/geometry/xml/{ECAL_BARREL_NAME}_upstream.xml",
 }
 # calibration samples whose sampling fractions are computed (rules sampling_histograms and merge_calibration)
 SAMPLING_SAMPLES = ["sampling", "sampling_vs_energy", "sampling_vs_theta"]

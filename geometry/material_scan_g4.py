@@ -38,7 +38,10 @@ group = parser.add_mutually_exclusive_group()
 group.add_argument("--trackeronly", action="store_true", help="scan only the tracker")
 group.add_argument("--ecalonly", action="store_true", help="scan only the ECAL (barrel and endcaps)")
 parser.add_argument("--ecalbarrelXML", default="ECalBarrel_thetamodulemerged.xml",
-                    help="compact file of the ECAL barrel, in the directory of ALLEGRO_o1_v03 (with --ecalonly)")
+                    help="compact file of the ECAL barrel, in the directory of ALLEGRO_o1_v03 or absolute (with --ecalonly)")
+parser.add_argument("--detector", default="FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml",
+                    help="compact file of the full detector (without --trackeronly and --ecalonly), relative to $K4GEO "
+                    "or absolute")
 parser.add_argument("--detectorDir", default="FCCee/ALLEGRO/compact/ALLEGRO_o1_v03",
                     help="directory of the compact files, relative to $K4GEO")
 parser.add_argument("--etaMax", type=float, default=2.7, help="scan from -etaMax to etaMax")
@@ -75,7 +78,7 @@ elif args.ecalonly:
         os.path.join(detdir, "ECalEndcaps_Turbine_o1_v03.xml"),
     ]
 else:
-    detcards = [os.path.join(detdir, "ALLEGRO_o1_v03.xml")]
+    detcards = [os.path.join(k4geo, args.detector)]  # absolute paths are kept
 for card in detcards:
     if not os.path.isfile(card):
         sys.exit(f"ERROR: compact file {card} not found")

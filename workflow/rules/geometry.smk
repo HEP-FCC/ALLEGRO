@@ -20,11 +20,33 @@ GDML_FILE = f"{OUTDIR}/geometry/{DETECTOR_NAME}.gdml"
 CONSTANTS_FILE = f"{OUTDIR}/geometry/{DETECTOR_NAME}.constants.json"
 
 
+if ECAL_BARREL_REPLACEMENT:
+    rule detector_compact:
+        # With ecal_barrel_replacement (see common.smk): copy of the compact file of the detector of k4geo, with the
+        # references to the other files made absolute and the include of its ECAL barrel (calibration: ecal_barrel_xml)
+        # replaced by a copy of ecal_barrel_replacement, written next to it with a link to the DectDimensions.xml of
+        # the directory of the replaced ECAL barrel. The script fails if the detector does not include that ECAL barrel
+        # exactly once.
+        input:
+            replacement=ECAL_BARREL_REPLACEMENT,
+            script=WORKFLOW_DIR / "scripts" / "detector_compact.py",
+        output:
+            DETECTOR_INPUT,
+        log:
+            f"{OUTDIR}/geometry/logs/detector_compact.log",
+        shell:
+            "python -u {input.script} $K4GEO/{DETECTOR_K4GEO} --ecal-barrel {ECAL_BARREL_INCLUDED} "
+            "--replacement {input.replacement} --output {DETECTOR_COMPACT} &> {log}"
+
+
+
 rule gdml:
     # a run of ddsim without events, which only loads the geometry and writes it; then the numbers of the geometry
     # (geometry/getGeometryNumbers.py), from its log (the ECAL barrel as built by the detector constructor) and from
     # the compact files (constants and readout segmentations), used by the noise of the ECAL barrel (rule
     # ecal_barrel_noise) and by the event display (calodisplay)
+    input:
+        DETECTOR_INPUT,
     output:
         gdml=GDML_FILE,
         constants=CONSTANTS_FILE,
@@ -49,6 +71,8 @@ rule calibration_xml:
     # compact file of the ECAL barrel, and written in the output directory (--outdir) without touching k4geo and
     # the scripts of ALLEGRO and FCC-config (--no-update).
     # Two outputs made by one job: asking for any of them runs the rule once.
+    input:
+        DETECTOR_INPUT,
     output:
         calibration=CALIB_XML["sampling"],
         upstream=CALIB_XML["upstream"],
@@ -72,8 +96,14 @@ if X0_NAVIGATION not in ("tgeo", "geant4"):
 MATERIAL_SCANS = {
     "tracker": dict(etamax=2.7, args="--trackeronly"),
     "ecal": dict(etamax=2.9, args=f"--ecalonly --ecalbarrelXML {ECAL_BARREL_XML}.xml"),
-    "all": dict(etamax=2.7, args=""),
+    # the detector of the configuration (the default of the scripts is ALLEGRO_o1_v03)
+    "all": dict(etamax=2.7, args="" if DETECTOR == "FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml"
+                else f"--detector $K4GEO/{DETECTOR}"),
 }
+# the tracker of the scripts (--trackeronly) is that of ALLEGRO_o1_v03 (vertex detector, drift chamber, silicon
+# wrapper): for another detector only the ECAL and the full detector are scanned
+if DETECTOR_NAME != "ALLEGRO_o1_v03":
+    del MATERIAL_SCANS["tracker"]
 # expand() fills a pattern with all the combinations of the values of its fields, giving a list of files
 X0_PLOTS = expand(f"{OUTDIR}/geometry/plots/{{plot}}_vs_{{var}}{{pos}}_{{part}}.{{ext}}", plot=["x0", "lambda", "depth"],
                   var=["costheta", "theta"], pos=["", "_pos"], part=list(MATERIAL_SCANS), ext=["pdf", "png"])
@@ -87,6 +117,8 @@ rule material_scan:
     # events_per_bin per interval, with a fixed seed).
     input:
         ALLEGRO_DIR / "geometry" / ("material_scan.py" if X0_NAVIGATION == "tgeo" else "material_scan_g4.py"),
+        # with ecal_barrel_replacement, the files of detector_compact (after the script: {input[0]} below)
+        *DETECTOR_INPUT,
     output:
         root=f"{OUTDIR}/geometry/root/out_material_scan_{{part}}.root",
     log:
@@ -107,10 +139,10 @@ rule material_scan:
     shell:
         ("mkdir -p $(dirname {params.steering}); "
          "sed -e \"s%out_material_scan_#suffix.root%$(realpath -m {output.root})%\" -e 's%#etamax%{params.etamax}%' "
-         "-e 's%#etabinning%0.1%' {input} > {params.steering}; "
+         "-e 's%#etabinning%0.1%' {input[0]} > {params.steering}; "
          "k4run {params.steering} {params.args} &> {log}")
         if X0_NAVIGATION == "tgeo" else
-        ("python -u {input} {params.args} --etaMax {params.etamax} --etaBinning 0.1 --eventsPerBin {params.events} "
+        ("python -u {input[0]} {params.args} --etaMax {params.etamax} --etaBinning 0.1 --eventsPerBin {params.events} "
          "--seed {params.seed} --output {output.root} &> {log}")
 
 

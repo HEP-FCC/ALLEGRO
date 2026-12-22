@@ -56,6 +56,8 @@ rule reco_scripts:
     # when they are used: the scripts are then made after the calibration, and again when it changes).
     input:
         unpack(reco_calibration),
+        # with ecal_barrel_replacement, the compact file of the detector read by the reconstruction
+        detector=DETECTOR_INPUT,
     output:
         steering=f"{OUTDIR}/{{sample}}/reco_scripts/ALLEGRO_{DETECTOR_VERSION}/run_digi_reco.py",
         common=f"{OUTDIR}/{{sample}}/reco_scripts/ALLEGRO_common/run_digi_reco_common.py",
@@ -68,7 +70,10 @@ rule reco_scripts:
         # since they do not exist yet when the parameters are computed
         calibration=lambda wc, input: " ".join(
             f"--{option} {input[name]}" for name, option in [("sf", "sampling-fractions"), ("corrections", "corrections")]
-            if name in input.keys()),
+            if name in input.keys())
+        # with ecal_barrel_replacement, the detector read by the reconstruction (in this parameter, so that the
+        # command of the rule, and so the existing productions, do not change)
+        + (f" --detector {os.path.abspath(DETECTOR_COMPACT)}" if DETECTOR_COMPACT else ""),
     shell:
         "python {WORKFLOW_DIR}/scripts/prepare_reco_scripts.py --version {DETECTOR_VERSION} --outdir {params.outdir} "
         "{params.calibration} --constants {params.constants} &> {log}"

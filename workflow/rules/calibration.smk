@@ -1,6 +1,7 @@
 # calibration.smk
 # calibration constants of the ECAL barrel: sampling fractions of the layers, and corrections for the energy
-# lost upstream (in the cryostat and in the material in front of it) and downstream of the calorimeter
+# lost upstream (in the cryostat and in the noble liquid in front of the first layer) and downstream of the
+# calorimeter
 #
 # Both are derived from electrons simulated in the ECAL barrel alone, the calibration samples "sampling" and
 # "upstream" (calibration: sampling: and calibration: upstream: in the configuration, see common.smk): their

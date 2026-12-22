@@ -4,7 +4,7 @@
 #   ../ALLEGRO/workflow/run.sh [--htcondor] --configfile ../ALLEGRO/workflow/config/chain.yaml \
 #       ../ALLEGRO/workflow/config/test_chain.yaml [../ALLEGRO/workflow/config/site_lxplus.yaml] --config outdir=test_chain
 # The numbers of events are only enough to run all the steps, not for meaningful calibrations. The MVA calibration and
-# the photon ID are trained on the samples training and production, and used by the reconstruction of
+# the photon ID are trained on the samples training (and training_highE), and used by the reconstruction of
 # clusters_smallSWcluster and photonid_evaluation (--calibrateClusters --runPhotonID) instead of the models of FCCSW,
 # and evaluated on them.
 outdir: test_chain
@@ -14,7 +14,6 @@ mva:
   clusters: [EMBCaloClusters, EMBCaloTopoClusters]
 photonid:
   targets: [train, evaluate]
-  training_sample: production
 calibration:
   targets: [gdml, xml, x0, neighbours, noise, sampling, upstream, sampling_vs_energy, sampling_vs_theta]
   # pass the sampling fractions and the corrections to the following steps, to test also this part of the chain
@@ -34,8 +33,8 @@ samples:
   clusters:
     energies: [1000, 10000, 50000]
     events: 200
-  production:
-    events: 100
+  training_highE:
+    events: 200
   photonid_evaluation:
     events: 200
   zqq:

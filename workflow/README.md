@@ -69,6 +69,80 @@ printed by `../ALLEGRO/workflow/status.sh`, from the directory where the workflo
 samples of the simulation and reconstruction steps of `run_all_chain.sh`, with the description of all the parameters
 of a sample.
 
+## Detector
+
+The detector is the compact file `detector` of the configuration (relative to `$K4GEO`, by default ALLEGRO_o1_v03),
+simulated with the steering file of FCC-config of the same name and reconstructed with the reconstruction of FCC-config
+of `reco: detector_version`. The calibration of the ECAL barrel (sampling fractions, upstream and downstream
+corrections, electronics noise) is made with the ECAL barrel included by the detector, `calibration: ecal_barrel_xml`
+(compact file without `.xml`, relative to the directory of the detector); the calibration samples are simulated with
+the ECAL barrel alone, with the `DectEmptyMaster.xml` of its directory. Snakemake cannot read the detector to find its
+ECAL barrel, since `$K4GEO` is known only inside the jobs: it has to be given.
+
+### From ALLEGRO_o1_v03 to ALLEGRO_o2_v01
+
+ALLEGRO_o2_v01 has a straw tube tracker (`STT_o1_v01`) instead of the drift chamber (`DCH_v2`), a longer silicon
+wrapper and the HCAL of ALLEGRO_o1_v04 (v04), and the same ECAL barrel and endcaps as ALLEGRO_o1_v03. In the
+configuration:
+
+```yaml
+detector: FCCee/ALLEGRO/compact/ALLEGRO_o2_v01/ALLEGRO_o2_v01.xml
+reco:
+  detector_version: o2_v01
+  data_files_url: https://fccsw.web.cern.ch/fccsw/filesForSimDigiReco/ALLEGRO/ALLEGRO_o1_v03
+calibration:
+  ecal_barrel_xml: ../ALLEGRO_o1_v03/ECalBarrel_thetamodulemerged
+```
+
+and in the samples with `drop_hits`, `STT_o1_v01` instead of `DCH_v2`. `config/o2_v01.yaml` has these changes for the
+samples of `config/chain.yaml`, after which it is given:
+
+```bash
+../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml ../ALLEGRO/workflow/config/o2_v01.yaml \
+    --config outdir=chain_o2_v01
+```
+
+- `reco: detector_version: o2_v01`: `run_digi_reco.py` of `FCC-config/.../ALLEGRO_o2_v01` (digitization of the straw
+  tubes); the simulation uses `SteeringFile_ALLEGRO_o2_v01.py` (from the name of the detector).
+- `calibration: ecal_barrel_xml`: the ECAL barrel included by `ALLEGRO_o2_v01.xml` is that of the directory of
+  ALLEGRO_o1_v03; without it, the steps that read the ECAL barrel (`calibration_xml`, `ecal_barrel_noise`, the
+  calibration samples) look for it in the directory of ALLEGRO_o2_v01 and fail.
+- `reco: data_files_url`: the data folder of FCCSW for ALLEGRO_o2_v01 has no models: those not trained by the workflow
+  (TRAPPIST, and the MVA calibration and photon ID of the cluster collections not in `mva: clusters` and
+  `photonid: clusters`) are those of ALLEGRO_o1_v03. The neighbour and noise maps are made by the workflow
+  (`reco: maps: true`).
+- The sampling fractions and the upstream and downstream corrections are those of ALLEGRO_o1_v03: they are derived
+  from the ECAL barrel alone (the upstream corrections are for the energy lost in the cryostat and in the noble liquid
+  in front of the first layer, not in the tracker), which is the same. The MVA calibration and the photon ID should be
+  trained again (`mva:` and `photonid:` with `targets: [train, ...]` and `reco: data_from_workflow: [mva, photonid]`),
+  since the material in front of the ECAL (tracker) is different.
+- The material scan of the tracker alone (`--trackeronly` of `geometry/material_scan.py`) is that of ALLEGRO_o1_v03:
+  for another detector only the scans `ecal` and `all` are made.
+
+### Another ECAL barrel (e.g. LKr/W)
+
+`ecal_barrel_replacement: <compact file>` replaces the ECAL barrel of the detector (`calibration: ecal_barrel_xml`)
+with another one, e.g. a copy of `ECalBarrel_thetamodulemerged.xml` with another absorber and active material, without
+changing k4geo. The rule `detector_compact` writes in `<outdir>/geometry/compact/` a copy of the compact file of the
+detector (`<detector>.xml`, with absolute references) that includes a copy of the replacement, and a link to the
+`DectDimensions.xml` of the directory of the replaced ECAL barrel. All the steps that load the full detector
+(simulation, maps, GDML, material scans, reconstruction) use this copy; the calibration files of the ECAL barrel are
+made from the replacement (`geometry/xml/<name>_{calibration,upstream}.xml`), and its electronics noise uses its
+active material.
+The constants of the reconstruction of FCC-config are those of LAr/Pb, so the calibration chain has to be run and used:
+
+```yaml
+ecal_barrel_replacement: /path/to/ECalBarrel_thetamodulemerged_LKrW.xml
+calibration:
+  targets: [xml, sampling, upstream]
+  use: [sampling, upstream]
+```
+
+with the MVA calibration and the photon ID trained again (`reco: data_from_workflow: [mva, photonid]`); the models of
+TRAPPIST of FCCSW are trained with LAr/Pb. The references of the replacement to other files, if any, are relative to
+its own directory. It also works with another detector, e.g. ALLEGRO_o2_v01 with the `calibration: ecal_barrel_xml`
+above.
+
 ## Running on different machines
 
 The same workflow and the same configuration of the samples can be run on different machines, e.g. on a local
@@ -145,6 +219,7 @@ HTCondor (`localrules` in the `Snakefile`).
 | `merge` | `merge.smk` | `hadd` of the simulation or reconstruction files of the jobs of a point | |
 | `reco_scripts` | `reconstruction.smk` | copy of the reconstruction scripts of FCC-config for a sample, with its constants | yes |
 | `reconstruct` | `reconstruction.smk` | `run_digi_reco.py` on a block of events of the merged simulation | |
+| `detector_compact` | `geometry.smk` | compact file of the detector with another ECAL barrel (`ecal_barrel_replacement`) | |
 | `gdml` | `geometry.smk` | GDML file of the detector, and numbers of the geometry (`geometry/getGeometryNumbers.py`) for the noise of the ECAL barrel and the event display | |
 | `calibration_xml` | `geometry.smk` | compact files of the ECAL barrel for the calibrations | yes |
 | `material_scan` | `geometry.smk` | material scan of a part of the detector (`calibration: x0: navigation`: TGeo, which needs DD4hep with AIDASoft/DD4hep#1753, or Geant4) | |
