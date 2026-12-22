@@ -35,7 +35,7 @@ class SelfAttention(nn.Module):
         self.basis_pin = basis_pin
         # QKV computation
         # print("config.multi_query ",config.multi_query )
-        self.qkv_module = MultiQueryQKVModule(self.basis_pin,config) 
+        self.qkv_module = MultiQueryQKVModule(self.basis_pin,config)
         #if config.multi_query else QKVModule(self.basis_pin, config)
 
         # Output projection
@@ -128,7 +128,7 @@ class SelfAttention(nn.Module):
         # Rotary positional encoding
         q_s = self.pos_encoding(q_s)
         k_s = self.pos_encoding(k_s)
-  
+
         # Attention layer
         # h_mv = q_mv
         # h_s = q_s

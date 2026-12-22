@@ -15,7 +15,7 @@ class MLPReadout(nn.Module):
         self.FC_layers = nn.ModuleList(list_FC_layers)
         self.drop_out = nn.Dropout(0.1)
         self.L = L
-        
+
     def forward(self, x):
         y = x
         for l in range(self.L):

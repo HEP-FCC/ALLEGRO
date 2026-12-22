@@ -9,7 +9,7 @@ from src.dataset.functions_graph import create_graph
 def _preprocess(table, options):
     indices = np.arange(
         len(table["X_hit"])
-    )  
+    )
     if options["shuffle"]:
         np.random.shuffle(indices)
     return table, indices
@@ -184,11 +184,11 @@ class _SimpleIter(object):
         # inputs
         X = {k: self.table[k][i] for k in self.table.fields}
 
-        [g, features_partnn], mc_energy, pi0_angle, pi0_distance, graph_empty = create_graph(
+        [g, y], mc_energy, pi0_angle, pi0_distance, graph_empty = create_graph(
             X, self.for_training
         )
 
-        return [g, features_partnn], mc_energy, pi0_angle, pi0_distance, graph_empty
+        return [g, y], mc_energy, pi0_angle, pi0_distance, graph_empty
 
 
 class SimpleIterDataset(torch.utils.data.IterableDataset):

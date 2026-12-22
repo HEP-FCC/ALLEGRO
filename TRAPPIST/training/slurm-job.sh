@@ -68,7 +68,7 @@ srun --ntasks="$SLURM_NNODES" --ntasks-per-node=1 \
     --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \
     --rdzv_id="$SLURM_JOB_ID" \
     --node_rank="$SLURM_PROCID" \
-    -m src.train_lightning1 \
+    -m src.train_eval_lightning \
     --data-train "${DATA_DIR}" \
     --network-config "${CFG_NET}" \
     --model-prefix "${MODEL_PREFIX}" \

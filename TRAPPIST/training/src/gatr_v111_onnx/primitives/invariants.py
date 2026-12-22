@@ -75,7 +75,7 @@ def inner_product(colums_take, x: torch.Tensor, y: torch.Tensor, channel_sum: bo
     y = torch.index_select(
             y, -1, colums_take.long().to(y.device)
         )
-    
+
 
 
     ######################################################

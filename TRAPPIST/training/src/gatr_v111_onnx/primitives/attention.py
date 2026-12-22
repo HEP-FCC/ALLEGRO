@@ -338,7 +338,7 @@ class geometric_attention(nn.Module):
         self._TRIVECTOR_IDX = [11, 12, 13, 14]
 
     def forward(
-        self, 
+        self,
         q_mv: Tensor,
         k_mv: Tensor,
         v_mv: Tensor,
@@ -411,17 +411,17 @@ class geometric_attention(nn.Module):
         q_s = to_nd(q_s, 4)
         k_s = to_nd(k_s, 4)
         v_s = to_nd(v_s, 4)
-        
+
         ### Jaco's change for ONNX (int), otherwise ONNX trace them as Tensors
         num_mv_channels_v = int(v_mv.shape[-2])
         num_s_channels_v = int(v_s.shape[-1])
         num_mv_channels_qk = int(q_mv.shape[-2])
         num_s_channels_qk = int(q_s.shape[-1])
-        ### 
-        
+        ###
+
         q_tri = q_mv[..., _TRIVECTOR_IDX]
         k_tri = k_mv[..., _TRIVECTOR_IDX]
-        ### CHANGED FOR ONNX 
+        ### CHANGED FOR ONNX
         device = q_mv.device
         # q_tri = torch.index_select(
         #     q_mv, -1, torch.Tensor(self._TRIVECTOR_IDX).long().to(device)
@@ -429,7 +429,7 @@ class geometric_attention(nn.Module):
         # k_tri = torch.index_select(
         #     k_mv, -1, torch.Tensor(self._TRIVECTOR_IDX).long().to(device)
         # )
-        # ### END OF CHANGED FOR ONNX 
+        # ### END OF CHANGED FOR ONNX
 
         # basis_q, basis_k = _build_dist_basis(q_tri.device, q_tri.dtype)
         device = q_mv.device
@@ -453,8 +453,8 @@ class geometric_attention(nn.Module):
         num_channels = max(num_channels_qk, num_channels_v)
         num_channels = 8 * -(-num_channels // 8)  # Ceil to multiple of 8
 
-        ####### START HERE 
-        ### CHANGED FOR ONNX 
+        ####### START HERE
+        ### CHANGED FOR ONNX
         # print("3", q_mv.shape)
         # 3 torch.Size([1, 8, 393, 4, 16])
         # q_mv_= torch.zeros([1,8,10,4,16])
@@ -465,7 +465,7 @@ class geometric_attention(nn.Module):
         # before torch.Size([1, 8, 849, 4, 7])
         # a torch.Size([1, 8, 849, 28])
         # a = torch.reshape(q_mv_, [1,8,10,28])
-   
+
         a = rearrange(
             q_mv_,
             "... c x -> ... (c x)",
@@ -484,14 +484,14 @@ class geometric_attention(nn.Module):
             ],
             -1,
         )
-        
-        ## Jaco's change: deriving padding from .shape is not ONNX-friendly (ONNX has to build a graph to compute the shape, 
+
+        ## Jaco's change: deriving padding from .shape is not ONNX-friendly (ONNX has to build a graph to compute the shape,
         ## which is not supported in all cases). Instead, with F.pad we can specify the padding size directly.
         ## Same is done for k and v below.
         ## 20260630: apparently is not needed, revert to original code
         ## q = torch.cat([a, b, q_s], dim=-1)
         ## q = F.pad(q, (0, num_channels - num_channels_qk))
-        
+
         # print("abc", a.shape, b.shape, q_s.shape,  torch.zeros(*q_s.shape[:3], num_channels - num_channels_qk, device=device, dtype=dtype).shape)
         #abc torch.Size([1, 8, 330, 28]) torch.Size([1, 8, 330, 20]) torch.Size([1, 8, 330, 16]) torch.Size([1, 8, 330, 16])
         k_mv_ = k_mv[..., _INNER_PRODUCT_WO_TRI_IDX] #torch.index_select(
@@ -502,7 +502,7 @@ class geometric_attention(nn.Module):
             "... c x -> ... (c x)",
         )
         b_k = rearrange(k_dist, "... c d -> ... (c d)")
-        
+
         k = torch.cat(
             [
                 a_k, #rearrange(k_mv[..., _INNER_PRODUCT_WO_TRI_IDX], "... c x -> ... (c x)"),
@@ -527,32 +527,32 @@ class geometric_attention(nn.Module):
         ## Jaco's change:
         ##v = torch.cat([rearrange(v_mv, "... c x -> ... (c x)"), v_s], dim=-1)
         ##v = F.pad(v, (0, num_channels - num_channels_v))
-        
+
         # print("qkv", q.shape, k.shape, v.shape)
 
         # q = torch.zeros((1, 8, 10, 80))
         # v = torch.zeros((1, 1, 10, 80))
         # k = torch.zeros((1, 1, 10, 80))
 
-        ### END OF CHANGED FOR ONNX 
+        ### END OF CHANGED FOR ONNX
 
         k = k * math.sqrt(num_channels / num_channels_qk)  # Correct for zero padding
         q, k, v = expand_pairwise(q, k, v, exclude_dims=(-2,))  # Don't expand along token dimension
         # print("qkv", q.shape, v.shape, k.shape)
         v_out=  scaled_dot_product_attention(q, k, v) # attn_mask=attn_mask)
         # print("v_out", v_out.shape)
-        
-        
+
+
         v_out_mv = rearrange(v_out[..., : num_mv_channels_v * 16], "... (c x) -> ...  c x", x=16)
         v_out_s = v_out[..., num_mv_channels_v * 16 : num_mv_channels_v * 16 + num_s_channels_v]
 
         v_out_mv = v_out_mv.view(*bh_shape, *v_out_mv.shape[-3:])
         v_out_s = v_out_s.view(*bh_shape, *v_out_s.shape[-2:])
-        
+
         # print("v_out_mv", v_out_mv.shape, v_out_s.shape)
 
         # qkv torch.Size([1, 8, 381, 80]) torch.Size([1, 1, 381, 80]) torch.Size([1, 1, 381, 80])
-        # 
+        #
         # v_out_mv torch.Size([8, 381, 4, 16]) torch.Size([8, 381, 16])
         # v_out_mv = torch.zeros((8,10,4,16))
         # v_out_s =torch.zeros((8,10,16))

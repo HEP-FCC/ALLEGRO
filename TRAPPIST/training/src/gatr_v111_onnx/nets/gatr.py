@@ -63,7 +63,7 @@ class GATr(nn.Module):
         hidden_s_channels: Optional[int],
         attention: SelfAttentionConfig,
         basis_gp,
-        basis_gp_mask, 
+        basis_gp_mask,
         basis_outer,
         basis_pin,
         basis_q,
@@ -96,7 +96,7 @@ class GATr(nn.Module):
             [
                 GATrBlock(
                     gp=basis_gp,
-                    gp_mask=basis_gp_mask, 
+                    gp_mask=basis_gp_mask,
                     outer=basis_outer,
                     basis_pin=basis_pin,
                     basis_q=basis_q,
@@ -121,7 +121,7 @@ class GATr(nn.Module):
         self._reinsert_mv_channels = reinsert_mv_channels
         self._checkpoint_blocks = checkpoint_blocks
         self.basis_pin = basis_pin
-        
+
     def forward(
         self,
         multivectors: torch.Tensor,
@@ -156,7 +156,7 @@ class GATr(nn.Module):
         additional_qk_features_s = None
         # Pass through the blocks
         h_mv, h_s = self.linear_in(multivectors, scalars=scalars)
-        
+
         idx = 0
         for block in self.blocks:
             h_mv, h_s = block(
@@ -167,9 +167,9 @@ class GATr(nn.Module):
                 additional_qk_features_s=additional_qk_features_s,
                 attention_mask=attention_mask,
             )
-            
+
             idx+=1
-            
+
             # if idx == 3:
             #     print(h_mv, h_s)
             #     print("h_mv shape:", h_mv.shape)

@@ -71,12 +71,12 @@ for line in f:
         # analyse the previous event
         for i_line in range(len(list_PnV)):
             # pi0: is a particle && PDGID=111
-            if list_PnV[i_line][0]=="P" and list_PnV[i_line][3]=="111": 
-                
+            if list_PnV[i_line][0]=="P" and list_PnV[i_line][3]=="111":
+
                 # find the pi0 vertex
-                for j_line in range(len(list_PnV)): 
+                for j_line in range(len(list_PnV)):
                     if list_PnV[j_line][0]=="V" and list_PnV[j_line][1]==list_PnV[i_line][2]:
-                        
+
                         # find tau
                         for k_line in range(len(list_PnV)):
                             #if list_PnV[k_line][0]=="P" and list_PnV[k_line][1]==list_PnV[j_line][3][1:-1]:

@@ -109,7 +109,7 @@ class GeoMLP(nn.Module):
             #     # s = torch.zeros((10,128))
             # elif i ==2:
             #     mv, s = layer(mv, scalars=s)
-            
+
                 # print(i, mv.shape, s.shape)
                 # 1 torch.Size([271, 32, 16]) torch.Size([271, 128])
                 # 2 torch.Size([271, 16, 16]) torch.Size([271, 64]

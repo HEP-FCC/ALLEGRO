@@ -29,7 +29,7 @@ EVAL_ID="TRAPPIST-eval"
 DATA_DIR="/gpfs/scratch/ehpc1013/jfanini/datasets/TRAPPIST/202606-SW/strips2-test-reduced/*.parquet"
 CFG_NET="src/models/wrapper/example_mode_gatr.py"
 # n_pi0 and n_gamma are not used in evaluation, but they have to be defined in order to run it
-N_PI0_EVENTS=567508 
+N_PI0_EVENTS=567508
 N_GAMMA_EVENTS=818194
 CKPT_FOLDER="/gpfs/scratch/ehpc1013/jfanini/trained-models/TRAPPIST/"
 CKPT_FILE="TRAPPIST-test/_epoch=1_step=988.ckpt"
@@ -72,7 +72,7 @@ srun --ntasks="$SLURM_NNODES" --ntasks-per-node=1 \
     --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \
     --rdzv_id="$SLURM_JOB_ID" \
     --node_rank="$SLURM_PROCID" \
-    -m src.train_lightning1 \
+    -m src.train_eval_lightning \
     --predict \
     --data-test "${DATA_DIR}" \
     --network-config "${CFG_NET}" \
@@ -82,7 +82,7 @@ srun --ntasks="$SLURM_NNODES" --ntasks-per-node=1 \
     --fetch-step 0.1 \
     --model-prefix "${MODEL_PREFIX}" \
     --gamma-events "${N_GAMMA_EVENTS}" \
-    --pi0-events "${N_PI0_EVENTS}" 
+    --pi0-events "${N_PI0_EVENTS}"
 
 
 echo "Evaluation is completed!"

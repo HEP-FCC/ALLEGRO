@@ -203,7 +203,7 @@ class MultiQueryQKVModule(nn.Module):
         # q_mv = torch.zeros((8, q_mv.shape[0],16)).to(q_mv.device)
         # print("after qmv", q_mv.shape)
         k_mv = rearrange(k_mv, "... items hidden_channels x -> ... 1 items hidden_channels x")
-       
+
         v_mv = rearrange(v_mv, "... items hidden_channels x -> ... 1 items hidden_channels x")
 
         # Same for scalars

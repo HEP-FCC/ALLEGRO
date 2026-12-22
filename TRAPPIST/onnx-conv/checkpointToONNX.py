@@ -31,7 +31,7 @@ _nn._aten_gelu_approximate_none = _gelu_none_fix
 
 ##################################################################################
 
-from src.models.GATr.Gatr_onnx import ExampleWrapper as GravnetModel
+from src.models.GATr.Gatr_onnx import GATrGammaPi0ClassifierONNX, check_checkpoint_keys
 
 parser = argparse.ArgumentParser()
 #parser arguments
@@ -43,12 +43,13 @@ args = parser.parse_args()
 filepath = args.outputpath + "/" + args.modelname
 model_weights = args.checkpoint
 torch._dynamo.config.verbose = True
-model = GravnetModel.load_from_checkpoint(
+model = GATrGammaPi0ClassifierONNX.load_from_checkpoint(
                     model_weights,
                     args=args,
-                    dev='cpu',  
-                    map_location=torch.device("cpu")  
+                    dev='cpu',
+                    map_location=torch.device("cpu")
                 )
+check_checkpoint_keys(model, model_weights)
 model.eval()
 
 pos_dummy = torch.randn((10, 3))
@@ -63,7 +64,7 @@ torch.onnx.export(
     filepath,
     input_names=["position", "energy"],
     output_names=["output"],
-    opset_version=17,  
+    opset_version=17,
     do_constant_folding=True,
     dynamic_axes = {
         "position": {0: "n_hits"},

@@ -10,14 +10,14 @@ from src.utils.train_utils import (
     train_load,
     test_load,
 )
-import glob 
+import glob
 from src.utils.train_utils import get_samples_steps_per_epoch, model_setup, set_gpus
 from src.utils.load_pretrained_models import load_train_model, load_test_model
 from src.utils.callbacks import get_callbacks, get_callbacks_eval
 
 
 def main():
-    # parse arguments 
+    # parse arguments
     args = parser.parse_args()
     # torch.autograd.set_detect_anomaly(True) # only for debugging, slows down a lot the training!!!
     training_mode = not args.predict
@@ -26,15 +26,15 @@ def main():
 
     if training_mode:
         args.data_train = glob.glob(args.data_train[0]+ "*.parquet")
-        train_loader, val_loader, data_config, train_input_names = train_load(args) 
+        train_loader, val_loader, data_config, train_input_names = train_load(args)
     else:
         test_loaders, data_config = test_load(args)
 
     # Set up model
     model = model_setup(args, data_config)
     gpus, dev = set_gpus(args)
-    
-    
+
+
     # start logger
     wandb_logger = WandbLogger(
         project=args.wandb_projectname,
@@ -58,11 +58,11 @@ def main():
             callbacks=callbacks,
             accelerator="gpu",
             devices=gpus,
-            default_root_dir=args.model_prefix, 
+            default_root_dir=args.model_prefix,
             logger=wandb_logger,
             max_epochs=args.num_epochs,
             strategy="ddp",  # needed when using multiples gpus
-            num_sanity_val_steps=0, 
+            num_sanity_val_steps=0,
             # limit_train_batches=5, #! It is important that all gpus have the same number of batches, adjust this number acoordingly
             # limit_val_batches=5,
         )
@@ -73,8 +73,8 @@ def main():
             train_dataloaders=train_loader,
             val_dataloaders=val_loader,
         )
-        
-    # Evaluating: loading weights 
+
+    # Evaluating: loading weights
     if args.data_test:
         if args.load_model_weights:
             model = load_test_model(args, dev)
@@ -91,10 +91,10 @@ def main():
             test_loader = get_test_loader()
             trainer.validate(
                 model=model,
-                # ckpt_path=args.load_model_weights, 
+                # ckpt_path=args.load_model_weights,
                 dataloaders=test_loader,
             )
 
 if __name__ == "__main__":
-    L.seed_everything(42, workers=True) 
+    L.seed_everything(42, workers=True)
     main()

@@ -32,7 +32,7 @@ _nn._aten_gelu_approximate_none = _gelu_none_fix
 ##################################################################################
 parser = argparse.ArgumentParser()
 parser.add_argument("-w","--weightfile",type=str, default="",help="path to weight file")
-parser.add_argument("-o","--onnxfile",type=str, default="/",help="path to onnx file")   
+parser.add_argument("-o","--onnxfile",type=str, default="/",help="path to onnx file")
 args = parser.parse_args()
 
 torch.manual_seed(42)
@@ -47,24 +47,25 @@ en = torch.randn((200, 1),  dtype=torch.float32)
 ## print(df.shape)
 ## x = df["X_hit"].iloc[0] # X_hit
 ## first_event = np.stack(x[2]).astype(np.float32) #particular event
-## 
+##
 ## print("shape:", first_event.shape)
-## 
-## 
+##
+##
 ## pos = first_event[:, 1:4]
 ## pos = torch.tensor(pos, dtype=torch.float32, device='cpu')
 ## en = first_event[:, :1]
 ## en = torch.tensor(en, dtype=torch.float32, device='cpu')
 
 # ONNX-friendly version of the model
-from src.models.GATr.Gatr_onnx import ExampleWrapper as GravnetModel
+from src.models.GATr.Gatr_onnx import GATrGammaPi0ClassifierONNX, check_checkpoint_keys
 model_weights = args.weightfile
 torch._dynamo.config.verbose = True
-model = GravnetModel.load_from_checkpoint(
+model = GATrGammaPi0ClassifierONNX.load_from_checkpoint(
     model_weights,
     args=args,
     dev='cpu',
     map_location=torch.device("cpu"))
+check_checkpoint_keys(model, model_weights)
 model.eval()
 with torch.no_grad():
     output_torch = model(pos, en)
@@ -85,8 +86,8 @@ for inp in session.get_inputs():
 print("pos:", pos.shape)
 print("en :", en.shape)
 
-outputs = session.run(None, 
-                      {position_name: pos.numpy().astype(np.float32), 
+outputs = session.run(None,
+                      {position_name: pos.numpy().astype(np.float32),
                        energy_name: en.numpy().astype(np.float32)},
                     )
 output_onnx = outputs[0]

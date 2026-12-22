@@ -6,7 +6,7 @@ This guide describes the dataset-production chain based on:
 - [`run_sequence.sh`](run_sequence.sh), which runs one production job.
 
 Run the commands from the TRAPPIST directory. In the examples below, replace
-the output and scratch paths with your own locations. 
+the output and scratch paths with your own locations.
 The settings used in this guide are the same adopted for the baseline study described in [this presentation](https://indico.cern.ch/event/1603697/#2-photon-pi0-classification-st).
 
 ## The chain at a glance

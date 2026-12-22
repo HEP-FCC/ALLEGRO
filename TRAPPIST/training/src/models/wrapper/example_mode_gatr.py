@@ -1,15 +1,15 @@
 import torch
 
-# This is the wrapper 
+# This is the wrapper
 
 
-from src.models.GATr.Gatr_pf_e_binary import ExampleWrapper as GATrModel
+from src.models.GATr.Gatr_gamma_pi0 import GATrGammaPi0Classifier
 
 
 class GraphTransformerNetWrapper(torch.nn.Module):
     def __init__(self, args, dev, **kwargs) -> None:
         super().__init__()  # constructor of parent class
-        self.mod = GATrModel(args, dev, **kwargs)
+        self.mod = GATrGammaPi0Classifier(args, dev, **kwargs)
 
     def forward(self, g, step_count):
         return self.mod(g, step_count)
