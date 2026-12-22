@@ -7,7 +7,6 @@ from sklearn.cluster import DBSCAN, HDBSCAN
 from torch_scatter import scatter_max, scatter_add, scatter_mean
 import numpy as np
 from src.dataset.functions_data import CachedIndexList
-from src.dataset.config_main.functions_data import spherical_to_cartesian
 from src.dataset.utils_hits import CachedIndexList
 import matplotlib.pyplot as plt
 from scipy.optimize import linear_sum_assignment
