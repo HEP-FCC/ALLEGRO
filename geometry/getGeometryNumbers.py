@@ -224,7 +224,8 @@ if parameters is not None:
         numbers["module_merging"] = merged_modules[0]
 add_constants([("ecal_barrel_zmax_mm", "BarECal_dz", "mm", float)])
 
-# ECAL endcap: extent, numbers of bins in rho and z, segmentation
+# ECAL endcap: extent, numbers of bins in rho and z, angle of the blades and number of unit cells (blades) of each
+# wheel, segmentation
 add_constants([("ecal_endcap_rmin_mm", "EMEC_inner_radius", "mm", float),
                ("ecal_endcap_rmax_mm", "EMEC_outer_radius", "mm", float),
                ("ecal_endcap_zmin_mm", "EMEC_min_z", "mm", float),
@@ -237,9 +238,16 @@ try:
                                        for i in range(n_wheels)]
 except Exception:
     missing.extend(["ecal_endcap_n_rho_bins", "ecal_endcap_n_z_bins"])
+try:
+    n_wheels = int(round(evaluate("EMECnWheels")))
+    numbers["ecal_endcap_blade_angle_deg"] = [evaluate(f"EMECBladeAngle{i + 1}", "deg") for i in range(n_wheels)]
+    numbers["ecal_endcap_n_unit_cells"] = [int(round(evaluate(f"EMECnUnitCells{i + 1}"))) for i in range(n_wheels)]
+except Exception:
+    missing.extend(["ecal_endcap_blade_angle_deg", "ecal_endcap_n_unit_cells"])
 add_segmentation("ecal_endcap_", segmentation_parameters("EMEC_turbine", "FCCSWEndcapTurbine_k4geo"),
                  [("offset_rho_mm", "offset_rho", "mm"), ("grid_size_rho_mm", "grid_size_rho", "mm"),
-                  ("offset_z_mm", "offset_z", "mm"), ("grid_size_z_mm", "grid_size_z", "mm")])
+                  ("offset_z_mm", "offset_z", "mm"), ("grid_size_z_mm", "grid_size_z", "mm"),
+                  ("merged_modules", "mergedModules", None)])
 
 # HCAL barrel and endcap: segmentation (sections in z, layers, bins in theta and phi)
 hcal_keys = [("offset_r_mm", "offset_r", "mm"), ("offset_z_mm", "offset_z", "mm"), ("width_z_mm", "width_z", "mm"),
