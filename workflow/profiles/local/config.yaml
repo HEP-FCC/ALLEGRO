@@ -1,0 +1,7 @@
+# default profile: jobs run on the local machine
+cores: all
+keep-going: true
+rerun-incomplete: true
+printshellcmds: true
+latency-wait: 30
+show-failed-logs: true

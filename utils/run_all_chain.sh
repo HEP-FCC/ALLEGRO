@@ -48,7 +48,11 @@ noiseSamplingFractions=
 doUpDownStreamCorrections=0
 # generate events with up/downstream corrections applied to study resolution post-correction
 # doClustersWithUpDownStreamCorrections=0
-# produce electron and photon samples for training the MVA energy calibration
+# production of photons and pi0s, momentum uniform in log(p), theta 40-140 degrees, for the training of the MVA energy
+# calibration (photons) and of the photon ID
+doClustersForPhotonIDTraining=0
+# produce photon samples for training the MVA energy calibration above 105 GeV (up to 200 GeV); below, the photons of
+# the sample for the photon ID training (doClustersForPhotonIDTraining) are used
 doClustersForMVATraining=0
 # run the energy MVA calibration with XGBoost
 # currently broken (problems with RDataFrame)
@@ -62,8 +66,6 @@ doClustersWithCalibrations=0
 # and, if they exist, of doClustersWithCalibrations (clusters_smallSWcluster, before and after the MVA calibration
 # applied in the reconstruction), with mva_cluster_calibrations/evaluate_calibration_reco.py
 doComputeResolutions=0
-
-
 
 doSimulation=0
 doReconstruction=0
@@ -232,14 +234,9 @@ fi
 
 
 # Compute sampling fractions and update scripts
-#
+# - nominal values: one energy is enough since they are fairly independent of energy and direction
 if (( $doSamplingFractions > 0 )); then
     echo "Computing sampling fractions"
-    # - one energy is enough as they are independent of energy and direction
-    # e-, 10 GeV, 90 degrees
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling --nEvt 10000 --energies 10000 --particles e- --sampling
-    # e-, 1-10-20-50 GeV, 90 degrees
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling --nEvt 10000 --energies 1000 10000 20000 50000 --particles e- --sampling
     # e-, 20 GeV, flat theta spectrum (DEFAULT)
     exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling --nEvt 10000 --energies 20000 --thetas -1 --particles e- --sampling" "$runname/log/createSamplingCorrections.log"
     # x-check Jiashun numbers:
@@ -250,10 +247,13 @@ if (( $doSamplingFractions > 0 )); then
     # python runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling_photon --nEvt 10000 --energies 10000 --thetas -1 --particles gamma --sampling
 fi
 
-# - otherwise, to plot sampling fractions vs energy or direction and check directly this independence, one can do
+# - to plot sampling fractions vs energy or direction and check directly this independence, one can do
 if (( $doStudySFvsETheta > 0 )); then
+    # generate e- at various energies, for theta = 90 degrees
     exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling --nEvt 2000 --energies 10000 20000 50000 100000 --sampling" "$runname/log/samplingVsE.log"
+    # generate e- at various angles, for E = 10 GeV
     exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/sampling --nEvt 2000 --energies 10000 --thetas 90 80 70 60 50 --sampling" "$runname/log/samplingVsTheta.log"
+    # calculate and plot the SFs vs energy and vs theta
     exec_cmd "cd ../ALLEGRO/sampling_fractions/FCC_calo_analysis_cpp" /dev/null
     exec_cmd "python plot_samplingFraction.py ../../../run/$runname/sampling/calibration_sampling_output_energy_?_theta_90.0_particle_e-.root 10 20 50 100 -r 10000 20000 50000 100000 --totalNumLayers 11 --preview -outputfolder plots_sampling_fraction_$today --plotSFvsEnergy --noFits" "../../../run/$runname/log/samplingVsE.log" "append"
     exec_cmd "python plot_samplingFraction.py ../../../run/$runname/sampling/calibration_sampling_output_energy_10000_theta_?_particle_e-.root 50 60 70 80 90 -r 50.0 60.0 70.0 80.0 90.0 --totalNumLayers 11 --preview -outputfolder plots_sampling_fraction_$today --plotSFvsEnergy --theta --noFits" "../../../run/$runname/log/samplingVsTheta.log" "append"
@@ -333,34 +333,34 @@ fi
 #fi
 
 
+# Generic clusters for photon/pi0 separation studies
+if (( $doClustersForPhotonIDTraining > 0 )); then
+    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation --nEvt 300000 --particles gamma pi0 --simprod --thetaMinMax 40 140" "$runname/log/simulateEventsForPhotonIDTraining.log"
+    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction --nEvt 300000 --particles gamma pi0 --recprod --simInput $runname/training_simulation" "$runname/log/reconstructEventsForPhotonIDTraining.log"
+fi
+
+
 # Generate clusters for MVA training
 if (( $doClustersForMVATraining > 0 )); then
     # Only 300k events here. Move up to 3M if needed
     # (~1M/day on APC server)
 
     # first, generate and simulate events with ddsim
-    # python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation --nEvt 300000 --particles gamma pi0 e- --simprod --thetaMinMax 40 140
-    # python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation_lowE --nEvt 10000 --particles gamma pi0 e- --simprod --thetaMinMax 40 140
-    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation_big2 --nEvt 300000 --particles gamma --simprod --thetaMinMax 40 140" "$runname/log/simulateEventsForMVATraining_big.log"
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation_small_highE --nEvt 10000 --particles gamma --simprod --thetaMinMax 40 140" "$runname/log/simulateEventsForMVATraining_small_highE.log"
+    # photons below 105 GeV: those of the sample for the photon ID training (doClustersForPhotonIDTraining);
+    # here only the photons of 105-200 GeV, with the same number of photons per unit of log(E) as that sample
+    # (300000 * ln(200/105) / ln(1050) ~ 28000, within 1%)
+    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation_highE --nEvt 28000 --particles gamma --simprod --thetaMinMax 40 140 --energyMinMax 105000 200000" "$runname/log/simulateEventsForMVATraining_highE.log"
 
     # then, reconstruct them
     # - example to read SFs and corrections from external files
     # python runParallel.py -j $nThreads $mergeArg --outDir $runname/production --nEvt 300000 --production --SF $runname/sampling/SF.json --corrections $runname/upstream/corr_params_1d.json
-
-    # - example where total number of events is given. Job will be splitted in many subjobs, each running over the merged root file, each reconstructing a given number of events
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction --nEvt 300000 --particles gamma pi0 e- --recprod --simInput $runname/training_simulation" "$runname/log/reconstructEventsForMVATraining.log"
-    # small prod (10k)
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_small --nEvt 10000 --particles gamma e- --recprod --simInput $runname/training_simulation_small" "$runname/log/reconstructEventsForMVATraining_small.log"
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_small_highE --nEvt 10000 --particles gamma --recprod --simInput $runname/training_simulation_small_highE" "$runname/log/reconstructEventsForMVATraining_small_highE.log"
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_big --nEvt 300000 --particles gamma --recprod --simInput $runname/training_simulation_big" "$runname/log/reconstructEventsForMVATraining_big.log"
-    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_big2 --nEvt 300000 --particles gamma --recprod --simInput $runname/training_simulation_big2" "$runname/log/reconstructEventsForMVATraining_big2.log"
+    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_highE --nEvt 28000 --particles gamma --recprod --simInput $runname/training_simulation_highE" "$runname/log/reconstructEventsForMVATraining_highE.log"
 
     # training sample for a photon-direction NN, with a different start point and direction in every event:
     # photons start in front of the ECAL cryostat (r = 2110 mm) with angles w.r.t. the radial direction uniform
     # and independent of the position (generate_displaced_photons.py --mode surface, one HepMC3 file per job);
     # energy log-uniform in 0.5-100 GeV. Generator options after --hepmcGun=, separated by commas.
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/direction_simulation --nEvt 100 --particles gamma --simprod --energyBins 500 100000 --hepmcGun=--mode=surface" "$runname/log/simulateDirection.log"
+    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/direction_simulation --nEvt 100 --particles gamma --simprod --energyMinMax 500 100000 --hepmcGun=--mode=surface" "$runname/log/simulateDirection.log"
     # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/direction_reconstruction --nEvt 100 --particles gamma --recprod --simInput $runname/direction_simulation" "$runname/log/reconstructDirection.log"
 
     # - example where the number of input files per job is given, in that case the jobs will run over the unmerged root files
@@ -376,7 +376,6 @@ if (( $doClustersForMVATraining > 0 )); then
     # produce clusters with noise
     # python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_withnoise --nEvt 300000 --inputFilesPerJob 2 --particles gamma --recprod --simInput $runname/training_simulation --addNoise
 
-
     # for endcap
     # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_simulation_endcap_200k --nEvt 200000 --particles gamma --simprod --thetaMinMax 5 40" "$runname/log/simulateEventsForMVATrainingEndcap.log"
     # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/training_reconstruction_endcap_200k_topo --nEvt 200000 --particles gamma --recprod --simInput $runname/training_simulation_endcap_200k" "$runname/log/reconstructEventsForMVATrainingEndcap.log"
@@ -387,7 +386,7 @@ fi
 
 # Train the MVA on CaloClusters and CaloTopoClusters with XGBoost
 if (( $doMVATraining > 0 )); then
-    echo "MVA training with XGBoost is broken (problem with RDataFrame). Use https://gitlab.cern.ch/gmarchio/fcc-lar-energy-calibration instead"
+    echo "MVA training with XGBoost is broken (problem with RDataFrame). Use the tools in ALLEGRO/mva_cluster_calibrations"
 
     # python -u ../FCC-scripts/training.py EMBCaloClusters -p e- -i $runname/training_reconstruction/ -o $runname/training_emb_calo_electrons.json --useShapeParameters
     # python -u ../FCC-scripts/training.py CaloTopoClusters -i $runname/training_reconstruction/ -o $runname/training_topo.json
@@ -400,9 +399,7 @@ fi
 # Produce events at various fixed energies and run clustering algs to form clusters to study resolutions
 if (( $doClustersForMVAEvaluation > 0 )); then
     # without updated SFs and up/downstream corrections
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters --nEvt 5000 --particles gamma e- --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 --clusters" "$runname/log/createClustersForEvaluation.log"
-    # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters --nEvt 5000 --particles gamma --energies 135000 180000 --clusters" "$runname/log/createClustersForEvaluation_highE.log"
-    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters --nEvt 5000 --particles gamma --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 --clusters" "$runname/log/createClustersForEvaluation.log"
+    exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters --nEvt 5000 --particles gamma --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 135000 180000 --clusters" "$runname/log/createClustersForEvaluation.log"
     # large production, for evaluation of angular resolution, theta in 40-140 degrees
     # sim + reco
     # exec_cmd "python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters_for_angle --nEvt 50000 --particles gamma --energies 300 500 1000 5000 10000 20000 30000 50000 75000 100000 --thetaMinMax 40 140 --clusters" "$runname/log/createClustersForAngularResolution.log"
@@ -433,7 +430,7 @@ if (( $doClustersForMVAEvaluation > 0 )); then
 fi
 
 if (( $doClustersWithCalibrations > 0)); then
-    python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters_smallSWcluster --nEvt 5000 --particles gamma --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 --clusters --simInput $runname/clusters --calibrateClusters --runPhotonID
+    python -u runParallel.py -j $nThreads $mergeArg --outDir $runname/clusters_smallSWcluster --nEvt 5000 --particles gamma --energies 300 500 1000 5000 10000 15000 20000 30000 50000 75000 100000 135000 180000 --clusters --simInput $runname/clusters --calibrateClusters --runPhotonID
 fi
 
 # Resolutions and responses of the clusters produced in the previous steps (photons at 90 degrees), in
@@ -449,27 +446,11 @@ fi
 
 # Generic simulation and reconstruction jobs
 if (( $doSimulation > 0 )); then
-    # gamma and pi0, 20 GeV, 90 degrees, 1k events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/simulation --nEvt 1000 --energies 20000 --particles gamma pi0 --sim
-    # e-, 10 GeV, 90 degrees, 10k events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/simulation --nEvt 10000 --energies 10000 --particles e- --sim
-    # gamma, 10 GeV, 90 degrees, 10 events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/simulation --nEvt 10 --energies 10000 --particles gamma --sim
-    # pi-, 10 GeV, 90 degrees, 10 events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/simulation --nEvt 10 --energies 10000 --particles pi- --sim
     # gamma, 10 GeV, 155-170 degrees, 10 events
     python runParallel.py -j $nThreads $mergeArg --outDir $runname/simulation --nEvt 10 --energies 10000 --particles gamma --thetaMinMax 155 170 --sim
 fi
 
 if (( $doReconstruction > 0 )); then
-    # gamma and pi0, 20 GeV, 90 degrees, 1k events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/reconstruction --nEvt 1000 --energies 20000 --particles gamma pi0 --reco --simInput $runname/simulation
-    # e-, 10 GeV, 90 degrees, 10k events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/reconstruction --nEvt 10000 --energies 10000 --particles e- --reco --simInput $runname/simulation
-    # gamma, 10 GeV, 90 degrees, 10 events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/reconstruction --nEvt 10 --energies 10000 --particles gamma --reco --simInput $runname/simulation
-    # pi-, 10 GeV, 90 degrees, 10 events
-    # python runParallel.py -j $nThreads $mergeArg --outDir $runname/reconstruction --nEvt 10 --energies 10000 --particles pi- --reco --simInput $runname/simulation --includeHCal
     # gamma, 10 GeV, 155-170 degrees, 10 events
     python runParallel.py -j $nThreads $mergeArg --outDir $runname/reconstruction --nEvt 10 --energies 10000 --particles gamma --reco --simInput $runname/simulation --thetaMinMax 155 170
 fi
@@ -477,10 +458,10 @@ fi
 
 # Generic simulation and reconstruction big production jobs
 if (( $doProductionSim > 0 )); then
-    python runParallel.py -j $nThreads $mergeArg --outDir $runname/production_simulation --nEvt 100000 --particles gamma pi0 --simprod
+    python runParallel.py -j $nThreads $mergeArg --outDir $runname/production_simulation --nEvt 300000 --particles gamma --simprod --thetaMinMax 40 140
 fi
 
 if (( $doProductionReco > 0 )); then
-    python runParallel.py -j $nThreads $mergeArg --outDir $runname/production_reconstruction --nEvt 100000 --particles gamma pi0 --recprod --simInput $runname/production_simulation
+    python runParallel.py -j $nThreads $mergeArg --outDir $runname/production_reconstruction --nEvt 300000 --particles gamma --recprod --simInput $runname/production_simulation
 fi
 

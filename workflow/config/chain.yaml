@@ -1,0 +1,148 @@
+# Calibration steps and samples of utils/run_all_chain.sh (simulation and reconstruction steps), as an example.
+# usage (from run/): ../ALLEGRO/workflow/run.sh --configfile ../ALLEGRO/workflow/config/chain.yaml
+# A subset of the samples can be produced by giving the targets, e.g. results/clusters/reco/gamma_E10000_th90.root,
+# or with --config, e.g. --config 'outdir=paper_LArPb'.
+#
+# Parameters of a sample:
+#   generator           gun (ddsim particle gun, default), pythia8, whizard, displaced_photons, multiparticle_gun,
+#                       hepmc_file
+#   guns                multiparticle_gun: one point per entry, {name: {key: value}} with the keys of the MLPF gun
+#                       (npart_range, eta_range or costheta_range, mom_range [GeV], drmax, pid_list) and optionally
+#                       config (configuration file of the MLPF gun format), see utils/generate_multiparticle_gun.py
+#   particles           gun and displaced_photons: list of particles (default e-)
+#   energies            gun: list of energies (MeV), one point per energy
+#   energy_range        gun and displaced_photons: [min, max] (MeV), energy uniform in the range (displaced_photons:
+#                       uniform in log(E))
+#   energy_distribution gun with energy_range: uniform (default) or log (momentum uniform in log(p), continuous,
+#                       the same number of particles in each decade; the gun is then generated as HepMC3 files by
+#                       utils/generate_particle_gun.py, since ddsim can only do uniform)
+#   thetas              gun: list of polar angles (degrees, default 90), one point per angle
+#   theta_range         gun: [min, max] (degrees), theta uniform in the range
+#   processes           pythia8: list of processes, i.e. names of the command files of FCC-config without .cmd
+#                       (FCCee/Generator/Pythia8/<process>.cmd, downloaded from GitHub), e.g. p8_ee_Zud_ecm91
+#   pythia8_ref         pythia8: branch, tag or commit of FCC-config with the command files (default winter2023), or
+#                       local for those of the FCC-config of env.sh ($FCCCONFIG/Generator/Pythia8)
+#   processes           whizard: list of processes, i.e. names of the Whizard cards of FCC-config without .sin
+#                       (FCCee/Generator/Whizard/<whizard_version>/<process>.sin, downloaded from GitHub),
+#                       e.g. wzp6_ee_mumuH_ecm240
+#   whizard_ref         whizard: branch, tag or commit of FCC-config with the cards (default winter2023)
+#   whizard_version     whizard: directory of the cards (default v3.0.3)
+#   cards               pythia8 and whizard: {process: card} to use other cards
+#   files               hepmc_file: {point name: HepMC file}
+#   generator_args      displaced_photons: extra options of utils/generate_displaced_photons.py
+#   events              number of events per point
+#   events_per_job      events per simulation job (auto: as runParallel.py)
+#   threads             threads of each ddsim job
+#   drop_hits           detectors whose hits are not saved
+#   sim_steering, detailed_shower_mode, crossing_angle_boost
+#                       steering file of ddsim (default: that of FCC-config for the detector), detailed shower mode
+#                       (default false) and crossing angle boost (default: none for the particle guns), see config.yaml
+#   sim_args            extra arguments of ddsim
+#   merge_calo_contributions
+#                       merge the calorimeter hit contributions of the same MCParticle (default: the global
+#                       merge_calo_contributions, true, see config.yaml)
+#   seed                seed of the first job is seed+1 (default: different for each sample; 0 = as runParallel.py with initialSeed = 0)
+#   reco                run the reconstruction (default false)
+#   sim_from            reconstruct the simulation of another sample
+#   reco_args           extra arguments of run_digi_reco.py
+#   reco_constants      constants of run_digi_reco_common.py to change
+#   reco_events_per_job events per reconstruction job (default 500)
+#   merge_sim           merge the simulation of the jobs into one file per point (default true); with false, each
+#                       reconstruction job reads the simulation of one job (reco_events_per_job is ignored) and the
+#                       simulation files are deleted once reconstructed, unless keep_chunks includes sim (needs reco)
+#   merge_reco          merge the reconstruction of the jobs into one file per point (default true)
+#   data_folder         neighbour and noise maps, relative to outdir (default: reco.data_folder)
+
+# neighbour and noise maps made by the workflow in <outdir>/data, when they are missing
+reco:
+  data_folder: data
+  maps: true
+
+# Calibration steps (see config.yaml for the samples of the sampling fractions and of the corrections).
+# use: [sampling, upstream] passes their results to the following steps and to the reconstruction; empty, the
+# constants written in the scripts are used (as useUpdatedCalibrations = False in runParallel.py).
+calibration:
+  targets: [gdml, xml, x0, neighbours, noise, sampling, upstream]
+  use: []
+
+# MVA calibration of the clusters (doMVATraining), trained on the photons of the samples training (shared with the
+# photon ID, up to 105 GeV) and training_highE (105-200 GeV), and evaluated on clusters (models applied in Python) and
+# on clusters_smallSWcluster (the same events, calibrated in the reconstruction)
+mva:
+  targets: [train, evaluate, evaluate_reco]
+  training_sample: [training, training_highE]
+  training_particles: [gamma]
+  evaluation_sample: clusters
+  reco_evaluation_sample: clusters_smallSWcluster
+  device: cpu
+
+# photon ID: performance on the independent sample photonid_evaluation, with the scores computed in its reconstruction
+# by the BDT (here the models of FCCSW; with photonid: targets: [train, evaluate] and reco: data_from_workflow:
+# [photonid] the models trained on the sample training) and by TRAPPIST (models of FCCSW)
+photonid:
+  targets: [evaluate]
+  training_sample: training
+  evaluation_sample: photonid_evaluation
+  evaluation_methods: [bdt, trappist]
+
+# detectors whose hits are not saved in the large productions (as in runParallel.py --simprod)
+_drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
+                        MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+
+samples:
+  # doProductionSim + doProductionReco: photons and pi0s for the training of the MVA calibration (photons only) and of
+  # the photon ID, momentum uniform in log(p)
+  training:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    energy_distribution: log
+    theta_range: [40, 140]
+    events: 300000
+    drop_hits: *drop_hits
+    reco: true
+  # doClustersForMVATraining: photons above the range of training, for the MVA calibration up to 200 GeV (with the
+  # same number of photons per unit of log(E) as training: 300000 * ln(200/105) / ln(1050) ~ 28000, within 1%)
+  training_highE:
+    particles: [gamma]
+    energy_range: [105000, 200000]
+    energy_distribution: log
+    theta_range: [40, 140]
+    events: 28000
+    drop_hits: *drop_hits
+    reco: true
+  # doClustersForMVAEvaluation
+  clusters:
+    particles: [gamma]
+    energies: [300, 500, 1000, 5000, 10000, 15000, 20000, 30000, 50000, 75000, 100000, 135000, 180000]
+    events: 5000
+    reco: true
+  # doClustersWithCalibrations
+  clusters_smallSWcluster:
+    sim_from: clusters
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID"
+  # doSimulation + doReconstruction
+  reconstruction:
+    particles: [gamma]
+    energies: [10000]
+    theta_range: [155, 170]
+    events: 10
+    reco: true
+  # photons and pi0s for the evaluation of the photon ID, independent of the training sample, reconstructed with the
+  # MVA calibration, the photon ID (BDT) and TRAPPIST (which needs the reconstruction of resolved pi0s)
+  photonid_evaluation:
+    particles: [gamma, pi0]
+    energy_range: [100, 105000]
+    theta_range: [40, 140]
+    events: 20000
+    drop_hits: *drop_hits
+    reco: true
+    reco_args: "--calibrateClusters --runPhotonID --reconstructPi0s true --runTRAPPIST"
+  # Z->qq (q = u, d) events generated with Pythia8
+  zqq:
+    generator: pythia8
+    processes: [p8_ee_Zud_ecm91]
+    events: 10000
+    events_per_job: 1000
+    threads: 8
+    reco: true

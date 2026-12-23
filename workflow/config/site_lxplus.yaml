@@ -1,0 +1,27 @@
+# Example of settings for lxplus at CERN, where the jobs are submitted to HTCondor, to be given after the
+# configuration of the samples, whose values it overrides (Snakemake merges the configuration files in order):
+#   ../ALLEGRO/workflow/run.sh --htcondor --configfile ../ALLEGRO/workflow/config/chain.yaml ../ALLEGRO/workflow/config/site_lxplus.yaml
+# Copy it and adapt it (e.g. the EOS paths); the values of single samples in the configuration of the samples
+# (e.g. threads: of a sample) are not overridden. See "Running on HTCondor" in README.md.
+
+# outputs on EOS (shared with the batch nodes, large quota), e.g. /eos/user/<initial>/<user>/allegro/results
+outdir: results
+sim_outdir: null
+
+# threads of each simulation job: jobs with few cores start sooner on the batch system; with more events per job
+# set also the job flavour (maximum running time) of the simulation, e.g.
+# --set-resources "simulate:classad_JobFlavour='tomorrow'"
+sample_defaults:
+  threads: 4
+
+calibration:
+  sampling:
+    threads: 4
+  upstream:
+    threads: 4
+
+# MVA calibration on CPU (for a GPU of the batch system: mva: {device: gpu} and
+# --set-resources mva_train:request_gpus=1)
+mva:
+  device: cpu
+  threads: 8
