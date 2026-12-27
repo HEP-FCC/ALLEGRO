@@ -11,6 +11,7 @@ pip3 install uproot
 pip3 install awkward
 pip3 install tqdm
 pip3 install hist
+pip3 install mplhep   # used by hist to draw histograms (Hist.plot)
 pip3 install iminuit
 pip3 install onnx
 pip3 install onnxruntime
