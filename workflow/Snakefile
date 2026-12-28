@@ -90,6 +90,7 @@ include: "rules/reconstruction.smk"
 include: "rules/merge.smk"
 include: "rules/mva.smk"
 include: "rules/photonid.smk"
+include: "rules/direction.smk"
 include: "rules/data_files.smk"
 
 

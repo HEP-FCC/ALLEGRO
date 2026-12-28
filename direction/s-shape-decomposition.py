@@ -35,7 +35,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 from scurve_common import (nLayers, cellWidth, position_in_cell,
-                           layer_mid_radii, input_files, Sample, samples_dir)
+                           layer_mid_radii, input_files, Sample, samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -43,13 +43,15 @@ from scurve_common import (nLayers, cellWidth, position_in_cell,
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
-sample = 'evaluation'
+config = setting('config', 'LArPb')
+sample = setting('sample', 'evaluation')
 # 'stored'  : cluster position stored in the clusters
 # 'allcells': linear barycentre of all the cluster cells (evaluation sample
 #             only, needs the cache of s-shape-cells.py)
-clusterPosition = 'stored'
-maxEvents = None   # None: all events (per file)
+clusterPosition = setting('clusterPosition', 'stored')
+# variant of the samples (suffix of the sample directories, e.g. 'recentered_theta'; see input_files)
+sampleTag = setting('sampleTag', '')
+maxEvents = setting('maxEvents', None)  # None: all events (per file)
 
 # Groups of true photon energy [GeV] in which the decomposition is done
 energyGroups = [
@@ -59,7 +61,7 @@ energyGroups = [
     ('30-100 GeV', 25., 1e9),
 ]
 # for the discrete-energy samples, also one group per energy
-perEnergyGroups = True
+perEnergyGroups = setting('perEnergyGroups', True)
 
 # Profiles in bins of the cluster nu. Residuals beyond maxResidual (in
 # units of cell width) are excluded from the means, as in the other
@@ -68,8 +70,8 @@ nbins = 20
 maxResidual = 1.0
 
 positionSuffix = '' if clusterPosition == 'stored' else '_' + clusterPosition
-plotDir = 'plots/' + config + '/decomposition_' + sample + positionSuffix + '/'
-cellsCacheDir = 'results/cells_' + config + '_' + sample + '/'
+plotDir = 'plots/' + config + '/decomposition_' + sample + (('_' + sampleTag) if sampleTag else '') + positionSuffix + '/'
+cellsCacheDir = 'results/cells_' + config + '_' + sample + (('_' + sampleTag) if sampleTag else '') + '/'
 positionLabel = {'stored': 'cluster', 'allcells': 'all cluster cells'}[clusterPosition]
 
 
@@ -102,7 +104,7 @@ def sin_amplitude(nu, y):
 
 os.makedirs(plotDir, exist_ok=True)
 
-inputFiles = input_files(config, sample, samplesDir=samplesDir)
+inputFiles = input_files(config, sample, sampleTag, samplesDir=samplesDir)
 data = Sample(inputFiles, maxEvents)
 
 # cluster position used for the S-curve

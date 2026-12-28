@@ -384,11 +384,11 @@ def calibration_targets():
 
 
 def all_targets():
-    """Final files of all the configured samples and of the requested calibration, MVA and photon ID steps: the inputs
-    of rule all"""
-    # mva_targets() and photonid_targets() are defined in mva.smk and photonid.smk, included after this file (the
-    # function is called by rule all)
-    targets = calibration_targets() + mva_targets() + photonid_targets()
+    """Final files of all the configured samples and of the requested calibration, MVA, photon ID and photon direction
+    steps: the inputs of rule all"""
+    # mva_targets(), photonid_targets() and direction_targets() are defined in mva.smk, photonid.smk and direction.smk,
+    # included after this file (the function is called by rule all)
+    targets = calibration_targets() + mva_targets() + photonid_targets() + direction_targets()
     for name in config.get("samples") or {}:
         if SIM_OUTDIR and has_sim(name):
             link_sim_dir(name)

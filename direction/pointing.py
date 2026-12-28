@@ -31,7 +31,7 @@ import awkward as ak
 import matplotlib.pyplot as plt
 
 from scurve_common import (read_sample, nLayers, layer_mid_radii, mergedCellsTheta,
-                           gridSizeTheta, position_in_cell, clusters, samples_dir)
+                           gridSizeTheta, position_in_cell, clusters, samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -39,14 +39,16 @@ from scurve_common import (read_sample, nLayers, layer_mid_radii, mergedCellsThe
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-configs = {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'}
-sampleDir = 'clusters_for_angle'
-energies = [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000]   # MeV
+configs = setting('configs', {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'})
+sampleDir = setting('sampleDir', 'clusters_for_angle')
+energies = setting('energies', [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000])  # MeV
 filePattern = 'reconstruction_energy_{}_thetaMinMax_40.0_140.0_particle_gamma.root'
 fitLayers = list(range(1, nLayers))   # layer 0 = presampler
 minEnergyFraction = 0.01               # layers used in the fit
 plotDir = 'plots/pointing/'
 resultsFile = 'results/pointing.json'
+# per-layer S-curve parametrisation of s-shape-layer-fit.py ({config} is replaced by the configuration)
+layerScurveFile = setting('layerScurveFile', 'results/layer_scurve_{config}.json')
 
 
 def wrap(dphi):
@@ -113,7 +115,7 @@ e_gev = np.array(energies)/1000.
 results = {}
 for config, label in configs.items():
     r_layer = layer_mid_radii(config)[fitLayers]
-    jsonFile = f'results/layer_scurve_{config}.json'
+    jsonFile = layerScurveFile.format(config=config)
     scurve = json.load(open(jsonFile)) if os.path.exists(jsonFile) else None
     theta_variants = ['raw'] + (['S-curve corrected'] if scurve else [])
     weightings = ['equal', 'energy fraction', '1/sigma^2']

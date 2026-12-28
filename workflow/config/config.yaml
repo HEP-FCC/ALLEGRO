@@ -80,6 +80,9 @@ reco:
   # constants of run_digi_reco_common.py to change for all samples, e.g.
   #   ecalBarrelSamplingFraction: [0.36, 0.09, ...]
   constants: {}
+  # FCC-config whose reconstruction scripts are used (its FCCee folder), instead of that of env.sh ($FCCCONFIG), e.g. a
+  # branch not yet in the stack (null: that of env.sh)
+  fccconfig: null
 
 # Calibration chain (the steps of run_all_chain.sh before the simulation of the samples)
 calibration:

@@ -47,7 +47,7 @@ from scipy.interpolate import splrep, splev
 
 from scurve_common import (gridSizeTheta, offsetTheta, mergedCellsTheta, nLayers,
                            position_in_cell, input_files, reconstruction_settings, Sample,
-                           samples_dir)
+                           samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -55,22 +55,22 @@ from scurve_common import (gridSizeTheta, offsetTheta, mergedCellsTheta, nLayers
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
+config = setting('config', 'LArPb')
 # samples: '' = standard sliding-window clusters, 'recentered_theta' = position
 # window re-centred in theta (recentrePositionWindow = True), 'recentered' = in
 # theta and phi. The tag is appended to the output names; the reconstruction
 # settings of the clusters (read from the metadata of the files) are written
 # to the JSON file, so that the reconstruction can check that they match.
-sampleTag = ''
+sampleTag = setting('sampleTag', '')
 # fit on the 0.1-200 GeV training sample (training_reconstruction_0to200)
 # instead of the 0.1-105 GeV one, with an energy node at 200 GeV; the
 # evaluation samples include 135 and 180 GeV if present
-highEnergy = False
+highEnergy = setting('highEnergy', False)
 outputTag = config + (('_' + sampleTag) if sampleTag else '') + ('_0to200' if highEnergy else '')
 layers = list(range(1, nLayers))   # the presampler (layer 0) is skipped
-minEnergyFraction = 0.02
-maxResidual = 1.0
-nbinsNu = 20
+minEnergyFraction = setting('minEnergyFraction', 0.02)
+maxResidual = setting('maxResidual', 1.0)
+nbinsNu = setting('nbinsNu', 20)
 
 # nodes in E_cl [GeV] for the piecewise-linear energy dependence (with
 # highEnergy, a last node at 200 GeV is added to each list)
@@ -137,7 +137,7 @@ if highEnergy:
     models['n6_nocos_skip910_no200'] = dict(sin=mixed, cos=[], nodes=energyNodes6[:-1],
                                             variables=hats(energyNodes6[:-1]),
                                             skip_layers=[9, 10], ridge=1e-3)
-chosenModel = 'n6_nocos_skip910'   # written to the JSON file
+chosenModel = setting('chosenModel', 'n6_nocos_skip910')  # written to the JSON file
 
 outputFile = f'results/layer_scurve_{outputTag}.json'
 

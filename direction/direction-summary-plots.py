@@ -18,21 +18,23 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib import ticker
 
+from scurve_common import setting
+
 #-----------------
 # overall settings
 #-----------------
-config = 'LArPb'
+config = setting('config', 'LArPb')
 originTable = f'results/direction_origin_{config}.txt'
-referenceFiles = {'theta': f'results/angular_resolution_{config}_recentered_theta_layers.json',
-                  'phi': f'results/angular_resolution_{config}_phi_recentered_theta_layers.json'}
+referenceFiles = setting('referenceFiles', {'theta': f'results/angular_resolution_{config}_recentered_theta_layers.json',
+                                            'phi': f'results/angular_resolution_{config}_phi_recentered_theta_layers.json'})
 plotDir = f'plots/{config}/direction/'
 # label in the table: (legend label, colour, marker, line style)
-approaches = {
+approaches = setting('approaches', {
     'line fit (cluster cells)': ('line fit of layer barycentres', '#7a7974', 's', '-'),
     'MLP+nu surface2 zrefl (cluster cells)': ('MLP on layer barycentres (+ per-layer $\\nu$)', '#eb6834', '^', '-'),
     'transformer surface2 zrefl (all cells)': ('transformer on cells', '#2a78d6', 'o', '-'),
     'transformer mix zrefl (all cells)': ('transformer on cells, trained with quasi-projective prior', '#1baf7a', 'o', '--'),
-}
+})
 referenceStyle = ('origin constraint: cluster position + S-curve NN', 'black', 'D', ':')
 quantities = {'theta': ('$\\theta$', 'mrad'), 'phi': ('$\\phi$', 'mrad'),
               'z0': ('$z_0$', 'mm'), 'd0': ('$d_0$', 'mm')}

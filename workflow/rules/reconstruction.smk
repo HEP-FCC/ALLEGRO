@@ -73,7 +73,10 @@ rule reco_scripts:
             if name in input.keys())
         # with ecal_barrel_replacement, the detector read by the reconstruction (in this parameter, so that the
         # command of the rule, and so the existing productions, do not change)
-        + (f" --detector {os.path.abspath(DETECTOR_COMPACT)}" if DETECTOR_COMPACT else ""),
+        + (f" --detector {os.path.abspath(DETECTOR_COMPACT)}" if DETECTOR_COMPACT else "")
+        # reco: fccconfig: the scripts of another FCC-config (its FCCee folder) instead of that of env.sh, e.g. a branch
+        # not yet in the stack
+        + (f" --fccconfig {os.path.abspath(os.path.expanduser(RECO_CFG['fccconfig']))}" if RECO_CFG.get("fccconfig") else ""),
     shell:
         "python {WORKFLOW_DIR}/scripts/prepare_reco_scripts.py --version {DETECTOR_VERSION} --outdir {params.outdir} "
         "{params.calibration} --constants {params.constants} &> {log}"

@@ -22,7 +22,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from scurve_common import nLayers
+from scurve_common import nLayers, setting
 from direction_common import (load, cluster_frame, targets, layer_features, line_fit,
                               make_inputs, build_model, angle_residuals, q68, energy_bins,
                               summary_table, targetNames, targetUnits, reflection_signs,
@@ -31,29 +31,31 @@ from direction_common import (load, cluster_frame, targets, layer_features, line
 #-----------------
 # overall settings
 #-----------------
-config = 'LArPb'
-sample = 'mix'
-runTag = '_nu'
-cellTag = '_clustercells'  # '' = all ECAL barrel cells in the window, '_clustercells' = cells of the leading cluster
-layerNu = True         # add sin/cos(2 pi nu) of the per-layer barycentres (per-layer S-curves)
-augmentZReflection = False   # reflect z -> -z half of the training events in each batch (runTag e.g. '_nu_zrefl')
+config = setting('config', 'LArPb')
+sample = setting('sample', 'mix')
+runTag = setting('runTag', '_nu')
+cellTag = setting('cellTag', '_clustercells')  # '' = all ECAL barrel cells in the window, '_clustercells' = cells of the leading cluster
+layerNu = setting('layerNu', True)  # add sin/cos(2 pi nu) of the per-layer barycentres (per-layer S-curves)
+augmentZReflection = setting('augmentZReflection', False)  # reflect z -> -z half of the training events in each batch (runTag e.g. '_nu_zrefl')
 # input files ('source', see direction-data.py) used for training and validation,
 # None = all; the test uses all of them (e.g. (0,) = surface2 only, runTag '_surface2')
-trainSources = None
+trainSources = setting('trainSources', None)
+# only compute the features (featureCache, also read by direction-transformer.py) and stop, without training
+featuresOnly = setting('featuresOnly', False)
 dataFile = f'data/direction/{config}_{sample}{cellTag}.npz'
 featureCache = f'data/direction/{config}_{sample}{cellTag}_layers{"_nu" if layerNu else ""}.npz'
 modelFile = f'models/direction_mlp_{config}_{sample}{cellTag}{runTag}.pt'
 resultsFile = f'results/direction_mlp_{config}_{sample}{cellTag}{runTag}.txt'
 plotDir = f'plots/{config}/direction/'
-randomSeed = 42
+randomSeed = setting('randomSeed', 42)
 fractions = (0.8, 0.1, 0.1)
-hidden = [256, 256, 256]
-dropout = 0.0
-batchSize = 4096
-learningRate = 1e-3
-weightDecay = 1e-5
-nEpochs = 400
-patience = 10
+hidden = setting('hidden', [256, 256, 256])
+dropout = setting('dropout', 0.0)
+batchSize = setting('batchSize', 4096)
+learningRate = setting('learningRate', 1e-3)
+weightDecay = setting('weightDecay', 1e-5)
+nEpochs = setting('nEpochs', 400)
+patience = setting('patience', 10)
 # early stopping: stop when the best validation loss has not improved by more
 # than minRelImprovement (relative) for patience epochs
 minRelImprovement = 1e-3
@@ -118,6 +120,9 @@ def plot_resolution(results, energy, sel, title, filename):
 
 
 def main():
+    if featuresOnly:
+        features()
+        return
     os.makedirs(plotDir, exist_ok=True)
     os.makedirs(os.path.dirname(modelFile), exist_ok=True)
     os.makedirs(os.path.dirname(resultsFile), exist_ok=True)

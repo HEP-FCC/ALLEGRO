@@ -22,7 +22,7 @@ from scipy.optimize import curve_fit
 
 from scurve_common import (cellWidth, position_in_cell, input_files, theta_of,
                            tower_theta, tower_phi, nPhiTower, read_cluster_cells,
-                           barycentre, window_mask, samples_dir)
+                           barycentre, window_mask, samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -30,14 +30,17 @@ from scurve_common import (cellWidth, position_in_cell, input_files, theta_of,
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
-sample = 'evaluation'
-cacheDir = f'results/cells_{config}_{sample}/'
+config = setting('config', 'LArPb')
+sample = setting('sample', 'evaluation')
+# variant of the samples (suffix of the sample directories, e.g. 'recentered_theta'; see input_files); the
+# same as for s-shape-cells.py, whose cache is read
+sampleTag = setting('sampleTag', '')
+cacheDir = f'results/cells_{config}_{sample}' + (('_' + sampleTag) if sampleTag else '') + '/'
 windows = [(5, 11), (7, 11), (9, 11), (5, 15), (5, 17), (7, 15), (7, 17), (9, 17)]
 reference = (5, 11)
 maxRecentringIterations = 3
 matchTolerance = 0.5   # mm, window matching of s-shape-cells.py
-plotDir = f'plots/{config}/position_windows/'
+plotDir = f'plots/{config}/position_windows' + (('_' + sampleTag) if sampleTag else '') + '/'
 randomSeed = 42
 
 
@@ -66,8 +69,11 @@ def corrected_theta_residual(theta, theta_true, train):
     fit = train & (np.abs(res) < 1)
     edges = np.linspace(-0.5, 0.5, 51)
     idx = np.clip(np.digitize(nu[fit], edges) - 1, 0, 49)
-    means = np.bincount(idx, weights=res[fit], minlength=50)/np.bincount(idx, minlength=50)
-    corr = np.interp(nu, 0.5*(edges[:-1] + edges[1:]), means, period=1.0)
+    counts = np.bincount(idx, minlength=50)
+    means = np.bincount(idx, weights=res[fit], minlength=50)/np.maximum(counts, 1)
+    # empty bins (small samples) are skipped in the interpolation
+    filled = counts > 0
+    corr = np.interp(nu, 0.5*(edges[:-1] + edges[1:])[filled], means[filled], period=1.0)
     return (res - corr)[~train]
 
 def recentred(cell_arrays, ct, cp, X, Y, Z, t_start, p_start, in_phi, window=reference):
@@ -92,7 +98,7 @@ names = [f'{t}x{p}' for t, p in windows] + ['5x11 re-centred theta', '5x11 re-ce
 results = {n: {k: [] for k in ['theta_sigma', 'theta_q68', 'phi_bias', 'phi_q68']} for n in names}
 energies = []
 rng = np.random.default_rng(randomSeed)
-for filename in input_files(config, sample, samplesDir=samplesDir):
+for filename in input_files(config, sample, sampleTag, samplesDir=samplesDir):
     energy = int(filename.split('energy_')[1].split('_')[0])/1000.
     energies.append(energy)
     (theta_true, phi_true), (X, Y, Z), cell_arrays = read_cluster_cells(filename, with_phi=True)

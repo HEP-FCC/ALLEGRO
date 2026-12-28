@@ -19,7 +19,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 
-from scurve_common import read_sample, samples_dir
+from scurve_common import read_sample, samples_dir, setting
 
 #-----------------
 # overall settings
@@ -27,10 +27,10 @@ from scurve_common import read_sample, samples_dir
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-configs = {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'}
-samples = [('standard', 'clusters_for_angle'),
-           ('re-centred theta', 'clusters_for_angle_recentered_theta')]
-energies = [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000]   # MeV
+configs = setting('configs', {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'})
+samples = setting('samples', [('standard', 'clusters_for_angle'),
+                              ('re-centred theta', 'clusters_for_angle_recentered_theta')])
+energies = setting('energies', [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000])  # MeV
 filePattern = 'reconstruction_energy_{}_thetaMinMax_40.0_140.0_particle_gamma.root'
 nBootstrap = 100
 fitCoreNsigma = 2.5
