@@ -39,11 +39,33 @@ trainings on GPU), then run the scripts from this folder:
 python3 <script>.py
 ```
 
-All scripts are configured by editing the settings block at the top of the
-file. Run them from this folder: the output paths below are relative to it.
-The command line options are only those of `plot_paper.py`,
-`plot_raw_spline_nn.py` and `compare_results.py`, and `--samples-dir` (see
-below) in the scripts that read the samples.
+All scripts are configured by the settings block at the top of the file.
+The output paths below are relative to the folder where they run (this one,
+or another one: the outputs are written there). The main settings, written
+`name = setting('name', default)`, can also be given on the command line
+with `--set name=value` (repeated; the value is a Python literal, or a
+string), without editing the script, e.g.
+```
+python3 s-shape-correction-2d.py --set config=LArPb --set doTraining=True --set loadModels=False \
+    --set runTag=test --set "nn_features=['nu_sincos', 'logE', 'r_cl', 'theta_cl']"
+```
+The settings computed from them (e.g. the names of the outputs) follow;
+`--help` lists the options, and an unknown setting is an error. The other
+command line options are those of `plot_paper.py`, `plot_raw_spline_nn.py`
+and `compare_results.py`, and `--samples-dir` (see below) in the scripts that
+read the samples. `direction-mlp.py --set featuresOnly=True` and
+`direction-transformer.py --set cellsOnly=True` only compute their input
+caches.
+
+The scripts are also run by the Snakemake workflow of ALLEGRO
+(`workflow/rules/direction.smk`, example configuration
+`workflow/config/direction.yaml`): it produces the samples, makes the
+folders `paper_<config>/<folder>` that the scripts read, and runs the steps
+with the settings of its configuration (see the section "Photon direction"
+of `workflow/README.md`). Of the plot scripts of the paper, the workflow runs
+`plot_raw_spline_nn.py` after the corrections; `plot_paper.py` and
+`compare_results.py`, which compare the two detectors or several runs, are
+run by hand on its outputs.
 
 ## Input samples
 
@@ -251,7 +273,7 @@ that script first): the decomposition then closes at all energies.
 position and of the sum of the layers and the width of their per-event
 difference.
 
-Plots: `plots/<config>/decomposition_<sample>[_allcells]/`.
+Plots: `plots/<config>/decomposition_<sample>[_<sampleTag>][_allcells]/`.
 
 ### `s-shape-cells.py` - cell-level study of the cluster position
 
@@ -273,8 +295,8 @@ Settings: `config`, `sample`, `posT`/`posP` (position window),
 split by dT). The window geometry must match the sliding-window
 configuration of the reconstruction (`StandardSize`).
 
-Per-energy results are cached in `results/cells_<config>_<sample>/`
-(delete them to recompute); plots in `plots/<config>/cells_<sample>/`.
+Per-energy results are cached in `results/cells_<config>_<sample>[_<sampleTag>]/`
+(delete them to recompute); plots in `plots/<config>/cells_<sample>[_<sampleTag>]/`.
 The first run over the full evaluation sample takes about one hour.
 
 ### `scurve_common.py` - shared module
@@ -464,7 +486,7 @@ compared with the weighted mean of the layers. Plots in `plots/phi/`.
 
 Cluster theta and phi from position windows of different sizes (and
 re-centred), emulated with the cluster cells and the cache of
-`s-shape-cells.py`. Plots in `plots/<config>/position_windows/`.
+`s-shape-cells.py`. Plots in `plots/<config>/position_windows[_<sampleTag>]/`.
 
 ### `pointing.py` - photon pointing from the layer barycentres
 

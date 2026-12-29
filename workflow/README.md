@@ -12,8 +12,8 @@ replace, step by step, `utils/runParallel.py` and `utils/run_all_chain.sh`:
 
 Status: the generation, simulation, reconstruction and merging of the samples, the sampling fractions and
 the upstream/downstream corrections, the neighbour and noise maps, the X0 plots, the GDML file and the
-calibration xml files, and the training and evaluation of the MVA calibration and of the photon ID of the clusters
-are implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
+calibration xml files, the training and evaluation of the MVA calibration and of the photon ID of the clusters, and
+the S-curve corrections and the regression of the photon direction (`ALLEGRO/direction`) are implemented. The jobs run on the local machine or on HTCondor (e.g. lxplus).
 
 A step-by-step introduction, from a first test to productions on HTCondor, is in [TUTORIAL.md](TUTORIAL.md).
 
@@ -245,6 +245,18 @@ HTCondor (`localrules` in the `Snakefile`).
 | `mva_evaluate_reco` | `mva.smk` | evaluation of the MVA calibration applied in the reconstruction (response and resolution, plots) | |
 | `photonid_train` | `photonid.smk` | training of the photon ID BDT of a cluster collection (ONNX and settings JSON) | |
 | `photonid_evaluate` | `photonid.smk` | evaluation of the photon ID (BDT or TRAPPIST) of a cluster collection on an independent sample, with the score computed in the reconstruction (AUC, efficiencies vs energy, plots) | |
+| `direction_sample` | `direction.smk` | a file of the samples of the direction scripts: link to the reconstructed file of a point, or `hadd` of several | |
+| `direction_layer_fit` | `direction.smk` | parametrisation of the S-curve of each layer (`s-shape-layer-fit.py`) | |
+| `direction_correction_{theta,phi}` | `direction.smk` | spline and NN corrections of the S-curve of the cluster theta or phi (`s-shape-correction-2d.py`): models, angular resolution | |
+| `direction_raw_spline_nn_{theta,phi}` | `direction.smk` | raw / 2D spline / NN comparison in energy bins, in the ALLEGRO style (`plot_raw_spline_nn.py`) | |
+| `direction_data` | `direction.smk` | cells, layer barycentres and truth of the events of a sample (`direction-data.py`) | |
+| `direction_features` | `direction.smk` | inputs of the MLP of the direction (`direction-mlp.py` with `featuresOnly`) | |
+| `direction_cells` | `direction.smk` | cells of the transformer (`direction-transformer.py` with `cellsOnly`) | |
+| `direction_mlp` | `direction.smk` | training of an MLP of the direction (`direction-mlp.py`) | |
+| `direction_transformer` | `direction.smk` | training of a transformer of the direction (`direction-transformer.py`, GPU) | |
+| `direction_origin_test` | `direction.smk` | the models of the direction on photons from the origin (`direction-origin-test.py`) | |
+| `direction_summary_plots` | `direction.smk` | resolution of the approaches vs energy (`direction-summary-plots.py`) | |
+| `direction_study` | `direction.smk` | a study of the README of `ALLEGRO/direction` (S-curves, position windows, phi, pointing, attention) | |
 | `all` | `Snakefile` | the target of the workflow: all the outputs of the configuration (no command) | yes |
 
 ## Outputs
@@ -429,6 +441,58 @@ With `--runPhotonID` the reconstruction reads `bdt-photonid-{settings,weights}-E
 the data folder: those of FCCSW, downloaded by the workflow, or, with `reco: data_from_workflow` including `photonid`,
 links to the models trained here. The training sample must not use them (`--runPhotonID`).
 
+## Photon direction
+
+The scripts of `ALLEGRO/direction` (see the README there) correct the S-curve of the theta and phi of the clusters of
+the ECAL barrel and regress the direction of the photon without the origin constraint. They are run by the rules of
+`rules/direction.smk`, configured in the section `direction` (example with the samples of the README:
+`config/direction.yaml`):
+
+- `targets`: the steps to run: `layer_fit` (parametrisation of the S-curve of each layer), `correction` and
+  `correction_phi` (spline and NN corrections of the cluster theta and phi, with the plots of
+  `plot_raw_spline_nn.py`), `mlp` and `transformer` (models of the
+  direction), `origin_test` (the models on photons from the origin), `summary_plots`, and the studies (`studies` for
+  all, or by name: `scurve_layers`, `scurve_decomposition`, `scurve_cells`, `position_windows`, `recentring`,
+  `phi_layers`, `phi_resolution`, `pointing`, `attention`);
+- `config`: `LArPb` or `LKrW`, in the names of the folders of the samples and of the outputs (the detector is that of
+  the configuration);
+- `sample_tag`: variant of the clusters in the names of the folders and of the outputs (default `recentered_theta`:
+  position window re-centred in theta, constant `recentrePositionWindow` of `run_digi_reco_common.py`); `high_energy`:
+  corrections trained on 0.1-200 GeV instead of 0.1-105 GeV; `run_tag`: tag of the NN corrections (default
+  `<sample_tag>_layers[_0to200]`, as the final models of the README);
+- `samples`: `{folder: sample or list of samples}`, the samples of the configuration read by the scripts from each
+  folder `paper_<config>/<folder>` (the names of the README, e.g. `training_reconstruction_big_recentered_theta`,
+  `clusters_for_angle_recentered_theta`, `clusters_for_angle_allcells`, `direction2_reconstruction`,
+  `direction_vertex_reconstruction`; the folders needed by each step are listed in `rules/direction.smk`). The
+  workflow makes these folders in `<outdir>/direction/samples`, with the file names of `runParallel.py`
+  (`reconstruction_energy_<MeV>_thetaMinMax_<min>_<max>_particle_<particle>.root` for a point at fixed energy,
+  `production_reconstruction_particle_<particle>.root` for an energy range): links to the reconstructed files, or
+  their `hadd` when several points give the same file (e.g. `[training, training_highE]` for the 0.1-200 GeV
+  training);
+- `mlp`, `transformer`: the models of the direction, `{label: settings of the script}` (default: those of the summary
+  plots of the README); the labels are those of the origin test and of the summary plots;
+- `settings`: `{step: {setting: value}}`, other settings of the scripts (e.g. `transformer: {nEpochs: 5}`), given on
+  their command line (`--set name=value`, see `setting()` in `direction/scurve_common.py`);
+- `python`: Python of the virtual environment with PyTorch (default `direction/venv/bin/python`, made by
+  `direction/setup.sh`); `threads`, `mem_mb`: resources of the jobs.
+
+The samples are reconstructed with linear per-layer theta weights (`reco: constants: ecalBarrelThetaWeights: [-1, -1,
+...]`), as in `config/direction.yaml`; the cells are saved (`--saveCells`) for the samples of the direction and the
+evaluation sample of the clusters. The scripts run in `<outdir>/direction` and write their outputs there (`models/`,
+`results/`, `plots/`, `data/`; logs in `logs/`); the NN trainings use the GPU if there is one (the transformer needs
+one): their jobs have the resource `gpu=1`, so that `--resources gpu=1` runs them one at a time.
+
+| file | content |
+|---|---|
+| `direction/results/layer_scurve_<config>[_<sample_tag>][_0to200].json` | `layer_fit`: parametrisation of the S-curve of each layer |
+| `direction/models/correction_nn_<config>[_phi]_<run_tag>.{onnx,pt}`, `corrections_splines_*.json` | `correction(_phi)`: NN and spline corrections of the cluster theta (phi) |
+| `direction/results/angular_resolution_<config>[_phi]_<run_tag>.json` | `correction(_phi)`: angular resolution vs energy (raw, spline, NN) |
+| `direction/plots/allegro_style/comparison_raw_spline_nn_<config>[_phi]_<run_tag>_E_<emin>-<emax>_{residual,profile}.pdf` | `correction(_phi)`: residuals and mean residual vs nu of raw, spline and NN in the 11 GeV bins of 0-110 GeV (and 180-200 GeV with `high_energy`), ALLEGRO style (`plot_raw_spline_nn.py`; bins with less than 500 clusters skipped) |
+| `direction/models/direction_{mlp,transformer}_<config>_*.pt`, `results/direction_{mlp,transformer}_*.txt` | `mlp`, `transformer`: models of the direction and their resolution |
+| `direction/results/direction_origin_<config>.txt` | `origin_test`: resolution and bias of theta, phi, z0, d0 of the models on photons from the origin |
+| `direction/plots/<config>/...` | plots of all the steps (`direction/summary_*.pdf`: `summary_plots`) |
+| `direction/done/<study>` | written when a study has finished (its plots and tables are in `plots/` and `results/`) |
+
 ## Samples
 
 A sample has a generator and a list of points; each point is split in jobs (chunks):
@@ -469,6 +533,8 @@ with `seed: 0` the jobs have the same seeds as `runParallel.py` with `initialSee
 The reconstruction (`reco: true`) uses the official ALLEGRO reconstruction of FCC-config (`run_digi_reco.py`), copied
 for each sample so that its constants can be changed (`reco_constants`) without modifying FCC-config. The constants
 of the calibration steps listed in `calibration: use` are set in the same way, and `reco_constants` overrides them.
+With `reco: fccconfig: <FCC-config>/FCCee` the scripts are copied from another FCC-config than that of the stack (e.g.
+a branch not yet merged).
 A sample can reconstruct the simulation of another sample (`sim_from`), e.g. to reconstruct the same events with other
 options.
 

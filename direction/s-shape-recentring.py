@@ -14,7 +14,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 
-from scurve_common import cellWidth, position_in_cell, read_sample, samples_dir
+from scurve_common import cellWidth, position_in_cell, read_sample, samples_dir, setting
 
 #-----------------
 # overall settings
@@ -22,17 +22,18 @@ from scurve_common import cellWidth, position_in_cell, read_sample, samples_dir
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
+config = setting('config', 'LArPb')
 runDir = os.path.join(samplesDir, f'paper_{config}/')
 # the first sample is the reference for the per-event comparisons; samples
 # whose directory does not exist are skipped
-samples = [
-    ('standard', runDir + 'clusters_for_angle/'),
-    ('re-centred', runDir + 'clusters_for_angle_recentered/'),
-    ('re-centred theta', runDir + 'clusters_for_angle_recentered_theta/'),
-]
+samples = setting('samples', [
+    ('standard', 'clusters_for_angle'),
+    ('re-centred', 'clusters_for_angle_recentered'),
+    ('re-centred theta', 'clusters_for_angle_recentered_theta'),
+])
+samples = [(name, runDir + d + '/') for name, d in samples]
 samples = [(name, d) for name, d in samples if os.path.isdir(d)]
-energies = [300, 500, 1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000]  # MeV
+energies = setting('energies', [300, 500, 1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000])  # MeV
 filePattern = 'reconstruction_energy_{}_thetaMinMax_40.0_140.0_particle_gamma.root'
 
 # residual histograms: range in cell widths, per energy

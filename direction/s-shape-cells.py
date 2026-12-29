@@ -38,7 +38,7 @@ from scipy.optimize import curve_fit
 
 from scurve_common import (cellWidth, position_in_cell, input_files, cells,
                            dPhiTower, nPhiTower, theta_of, tower_theta, tower_phi,
-                           read_cluster_cells, barycentre, window_mask, samples_dir)
+                           read_cluster_cells, barycentre, window_mask, samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -46,9 +46,11 @@ from scurve_common import (cellWidth, position_in_cell, input_files, cells,
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
-sample = 'evaluation'
-maxEvents = None   # None: all events (per file)
+config = setting('config', 'LArPb')
+sample = setting('sample', 'evaluation')
+# variant of the samples (suffix of the sample directories, e.g. 'recentered_theta'; see input_files)
+sampleTag = setting('sampleTag', '')
+maxEvents = setting('maxEvents', None)  # None: all events (per file)
 
 clusters = 'AugmentedEMBCaloClusters'
 
@@ -67,7 +69,7 @@ maxResidual = 1.0
 splitEnergies = [0.3, 0.5, 1., 10.]
 
 # maximum number of re-centring iterations of the position window
-maxRecentringIterations = 3
+maxRecentringIterations = setting('maxRecentringIterations', 3)
 
 # per-energy S-curve correction used to compare the position definitions:
 # bin means in nu from a random half of the events, applied to the other
@@ -77,8 +79,8 @@ fitCoreNsigma = 2.5
 fitCoreIterations = 3
 randomSeed = 42
 
-plotDir = 'plots/' + config + '/cells_' + sample + '/'
-cacheDir = 'results/cells_' + config + '_' + sample + '/'
+plotDir = 'plots/' + config + '/cells_' + sample + (('_' + sampleTag) if sampleTag else '') + '/'
+cacheDir = 'results/cells_' + config + '_' + sample + (('_' + sampleTag) if sampleTag else '') + '/'
 
 
 # ============================================================
@@ -190,10 +192,12 @@ def corrected_core_sigma(theta, theta_true, train):
     fit = train & (np.abs(res) < maxResidual)
     edges = np.linspace(-0.5, 0.5, correctionBins + 1)
     idx = np.clip(np.digitize(nu[fit], edges) - 1, 0, correctionBins - 1)
-    means = (np.bincount(idx, weights=res[fit], minlength=correctionBins) /
-             np.bincount(idx, minlength=correctionBins))
+    counts = np.bincount(idx, minlength=correctionBins)
+    means = np.bincount(idx, weights=res[fit], minlength=correctionBins)/np.maximum(counts, 1)
     centres = 0.5*(edges[:-1] + edges[1:])
-    correction = np.interp(nu, centres, means, period=1.0)
+    # empty bins (small samples) are skipped in the interpolation
+    filled = counts > 0
+    correction = np.interp(nu, centres[filled], means[filled], period=1.0)
     test = ~train
     return core_sigma(res[test] - correction[test])
 
@@ -230,7 +234,7 @@ os.makedirs(plotDir, exist_ok=True)
 os.makedirs(cacheDir, exist_ok=True)
 
 results = {}
-for filename in input_files(config, sample, samplesDir=samplesDir):
+for filename in input_files(config, sample, sampleTag, samplesDir=samplesDir):
     energy = int(filename.split('energy_')[1].split('_')[0])/1000.
     cache = f'{cacheDir}/cells_energy_{energy:g}.npz'
     if os.path.exists(cache):

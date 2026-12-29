@@ -18,6 +18,7 @@
 # plots/<config>/direction/attention<runTag>_*.pdf/.png
 
 import importlib.util
+import os
 import numpy as np
 import torch
 import torch.nn as nn
@@ -26,22 +27,23 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from scurve_common import nLayers
+from scurve_common import nLayers, setting
 from direction_common import q68
 
-spec = importlib.util.spec_from_file_location('dt', 'direction-transformer.py')
+# the transformer script of this folder (the script can run from another folder, where its outputs are written)
+spec = importlib.util.spec_from_file_location('dt', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'direction-transformer.py'))
 dt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dt)
 
 #-----------------
 # overall settings
 #-----------------
-config = 'LArPb'
-sample = 'mix'
-runTag = '_surface2_zrefl'
-source = 0               # test events of this input file (0 = surface2)
-energyRanges = [(0.5, 2.), (5., 20.), (50., 100.)]
-nEvents = 8000           # per energy range
+config = setting('config', 'LArPb')
+sample = setting('sample', 'mix')
+runTag = setting('runTag', '_surface2_zrefl')
+source = setting('source', 0)  # test events of this input file (0 = surface2)
+energyRanges = setting('energyRanges', [(0.5, 2.), (5., 20.), (50., 100.)])
+nEvents = setting('nEvents', 8000)  # per energy range
 chunk = 64
 modelFile = f'models/direction_transformer_{config}_{sample}{runTag}.pt'
 resultsFile = f'results/direction_attention_{config}_{sample}{runTag}.txt'

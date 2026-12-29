@@ -22,7 +22,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from scurve_common import nLayers
+from scurve_common import nLayers, setting
 from direction_common import (load, cluster_frame, targets, layer_features, line_fit,
                               make_inputs, build_model, angle_residuals, absolute_line,
                               line_to_beam, q68, targetNames, targetUnits)
@@ -30,11 +30,11 @@ from direction_common import (load, cluster_frame, targets, layer_features, line
 #-----------------
 # overall settings
 #-----------------
-config = 'LArPb'
+config = setting('config', 'LArPb')
 dataFiles = {'all': f'data/direction/{config}_origin.npz',
              'cluster': f'data/direction/{config}_origin_clustercells.npz'}
 # label: (model, cells); the line fit is done with each set of cells
-models = {
+models = setting('models', {
     'MLP (all cells)': (f'models/direction_mlp_{config}_surface_long.pt', 'all'),
     'MLP (cluster cells)': (f'models/direction_mlp_{config}_surface_clustercells_long.pt', 'cluster'),
     'MLP+nu (all cells)': (f'models/direction_mlp_{config}_surface_nu.pt', 'all'),
@@ -43,19 +43,19 @@ models = {
     'MLP mix (all cells)': (f'models/direction_mlp_{config}_mix.pt', 'all'),
     'MLP+nu mix zrefl (cluster cells)': (f'models/direction_mlp_{config}_mix_clustercells_nu_zrefl.pt', 'cluster'),
     'MLP+nu surface2 zrefl (cluster cells)': (f'models/direction_mlp_{config}_mix_clustercells_nu_surface2_zrefl.pt', 'cluster'),
-}
+})
 resultsFile = f'results/direction_origin_{config}.txt'
 plotDir = f'plots/{config}/direction/'
 # transformer (direction-transformer.py), on its cells: label: (model, cells)
-transformers = {
+transformers = setting('transformers', {
     'transformer (all cells)': (f'models/direction_transformer_{config}_surface.pt', 'all'),
     'transformer+nu (all cells)': (f'models/direction_transformer_{config}_surface_nu.pt', 'all'),
     'transformer mix (all cells)': (f'models/direction_transformer_{config}_mix.pt', 'all'),
     'transformer mix zrefl (all cells)': (f'models/direction_transformer_{config}_mix_zrefl.pt', 'all'),
     'transformer surface2 zrefl (all cells)': (f'models/direction_transformer_{config}_mix_surface2_zrefl.pt', 'all'),
-}
-minEnergy = 0.4      # GeV: the surface sample starts at 0.5 GeV
-highEnergy = 50.     # GeV, for the theta bias vs theta
+})
+minEnergy = setting('minEnergy', 0.4)  # GeV: the surface sample starts at 0.5 GeV
+highEnergy = setting('highEnergy', 50.)  # GeV, for the theta bias vs theta
 
 
 def predict(checkpointFile, X):

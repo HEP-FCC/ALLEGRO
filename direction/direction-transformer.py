@@ -23,7 +23,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from scurve_common import nLayers
+from scurve_common import nLayers, setting
 from direction_common import (load, cluster_frame, rRef, angle_residuals, q68,
                               summary_table, reflection_signs, targetReflectionSigns,
                               symmetric_standardisation)
@@ -31,35 +31,37 @@ from direction_common import (load, cluster_frame, rRef, angle_residuals, q68,
 #-----------------
 # overall settings
 #-----------------
-config = 'LArPb'
-sample = 'mix'
-runTag = ''
-layerNu = False        # per-layer position in the theta cell in the global token (see direction-mlp.py)
-augmentZReflection = False   # reflect z -> -z half of the training events in each batch (runTag e.g. '_zrefl')
+config = setting('config', 'LArPb')
+sample = setting('sample', 'mix')
+runTag = setting('runTag', '')
+layerNu = setting('layerNu', False)  # per-layer position in the theta cell in the global token (see direction-mlp.py)
+augmentZReflection = setting('augmentZReflection', False)  # reflect z -> -z half of the training events in each batch (runTag e.g. '_zrefl')
 # input files ('source', see direction-data.py) used for training and validation,
 # None = all; the test uses all of them (e.g. (0,) = surface2 only, runTag '_surface2')
-trainSources = None
+trainSources = setting('trainSources', None)
 dataFile = f'data/direction/{config}_{sample}.npz'
 featureCache = f'data/direction/{config}_{sample}_layers{"_nu" if layerNu else ""}.npz'
-nCells = 384
+nCells = setting('nCells', 384)
 cellCache = f'data/direction/{config}_{sample}_cells{nCells}.npz'
+# only compute the cell tokens (cellCache) and stop, without training (no GPU needed)
+cellsOnly = setting('cellsOnly', False)
 modelFile = f'models/direction_transformer_{config}_{sample}{runTag}.pt'
 resultsFile = f'results/direction_transformer_{config}_{sample}{runTag}.txt'
 plotDir = f'plots/{config}/direction/'
-randomSeed = 42
+randomSeed = setting('randomSeed', 42)
 fractions = (0.8, 0.1, 0.1)
-dModel = 128
-nHeads = 8
-nBlocks = 6
-dFeedForward = 512
-dropout = 0.0
-batchSize = 512
-learningRate = 3e-4
-weightDecay = 1e-4
-nEpochs = 20
-warmupSteps = 1000
+dModel = setting('dModel', 128)
+nHeads = setting('nHeads', 8)
+nBlocks = setting('nBlocks', 6)
+dFeedForward = setting('dFeedForward', 512)
+dropout = setting('dropout', 0.0)
+batchSize = setting('batchSize', 512)
+learningRate = setting('learningRate', 3e-4)
+weightDecay = setting('weightDecay', 1e-4)
+nEpochs = setting('nEpochs', 20)
+warmupSteps = setting('warmupSteps', 1000)
 huberDelta = 1.0
-maxTrainEvents = None   # None = all, else a subset of the training events (learning curves)
+maxTrainEvents = setting('maxTrainEvents', None)  # None = all, else a subset of the training events (learning curves)
 centralLambda = np.radians(55.)
 centralAlpha = 0.4
 positionScale = 50.     # mm
@@ -129,6 +131,9 @@ class DirectionTransformer(nn.Module):
 
 
 def main():
+    if cellsOnly:
+        cell_tokens()
+        return
     os.makedirs(plotDir, exist_ok=True)
     with np.load(featureCache) as f:
         data = {k: f[k] for k in f.files}

@@ -22,7 +22,7 @@ import iminuit.cost
 import torch
 import platform
 
-from scurve_common import samples_dir
+from scurve_common import samples_dir, setting
 
 #-----------------
 # overall settings
@@ -31,7 +31,7 @@ from scurve_common import samples_dir
 # variance is dominated by a small number of extreme outliers, so an
 # unseeded split moves the spline baseline and the raw RMS by a few
 # percent between runs - enough to swamp small A/B differences.
-randomSeed = 42
+randomSeed = setting('randomSeed', 42)
 debug = False
 # plots are only written to files unless debugging: no windows even if a
 # display is available
@@ -40,8 +40,8 @@ if not debug:
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LKrW'
-useNN = True
+config = setting('config', 'LKrW')
+useNN = setting('useNN', True)
 # Angle to correct: 'theta' (S-curve in theta, the reference) or 'phi'.
 # For phi the residual is phi_cl - phi_true wrapped to (-pi, pi], in units
 # of the phi cell width (2 pi/768), nu is the position in the phi tower
@@ -49,25 +49,25 @@ useNN = True
 # the per-layer NN inputs are the phi offsets of the layer barycentres
 # with respect to the cluster ('dphi_L<i>'). Models, results and plots get
 # the suffix '_phi'.
-correctionTarget = 'theta'
+correctionTarget = setting('correctionTarget', 'theta')
 targetSuffix = '' if correctionTarget == 'theta' else '_' + correctionTarget
 
-doTraining = False
-showTrainingProgress = False
-exportModels = True   # write models to disk after training
-doEvaluation = True
-loadModels = True    # read models for evaluation from disk instead of training
+doTraining = setting('doTraining', False)
+showTrainingProgress = setting('showTrainingProgress', False)
+exportModels = setting('exportModels', True)  # write models to disk after training
+doEvaluation = setting('doEvaluation', True)
+loadModels = setting('loadModels', True)  # read models for evaluation from disk instead of training
 # With doTraining = True, trainNN = False loads the NN from modelFile instead
 # of training it, e.g. to remake the training-sample plots of an existing
 # model without changing it (the splines are always rebuilt, deterministically).
-trainNN = True
+trainNN = setting('trainNN', True)
 # Set doTraining = False, loadModels = True to skip the training sample
 # entirely and evaluate pre-trained corrections on the discrete samples.
 
 # Optional tag appended to the model, results and plot names, so that an
 # experiment (e.g. different NN inputs) does not overwrite the reference
 # corrections. '' for the reference.
-runTag = ''
+runTag = setting('runTag', '')
 tagSuffix = ('_' + runTag) if runTag else ''
 
 # Model persistence.
@@ -160,8 +160,8 @@ q68Bootstrap = 100
 # the selection efficiency stays roughly constant with energy. A fixed
 # fraction would be many sigma wide at high energy and around one sigma
 # at low energy, which would distort the resolution-versus-energy curve.
-applyEnergyMatchCut = False
-energyMatchNsigma = 3.0
+applyEnergyMatchCut = setting('applyEnergyMatchCut', False)
+energyMatchNsigma = setting('energyMatchNsigma', 3.0)
 if config=="LKrW":
     energyResolutionStochastic = 0.06  # LKrW
 elif config == "LArPb":
@@ -198,39 +198,42 @@ if correctionTarget == 'phi':
 # e.g. to add layers 1-7:
 # nn_features += [f'nu_sincos_L{i}' for i in range(1, 8)] + \
 #                [f'efrac_L{i}' for i in range(1, 8)]
+# (on the command line, the whole list: --set "nn_features=[...]")
+nn_features = setting('nn_features', nn_features)
 # Samples reconstructed with linear per-layer theta weights
 linearLayerWeights = {'LArPb': True, 'LKrW': True}
 if (any(f.endswith(tuple(f'_L{i}' for i in range(nLayers))) for f in nn_features)
         and not linearLayerWeights[config]):
     print(f'Per-layer NN inputs need linear per-layer weights, not available for {config}')
     exit(0)
-learningRate = 0.001
+learningRate = setting('learningRate', 0.001)
 # Network size and regularisation: hidden layer widths, dropout probability
 # after each hidden layer, and decoupled weight decay (AdamW; 0 = Adam)
-nn_hidden = [64, 64]
+nn_hidden = setting('nn_hidden', [64, 64])
 nn_dropout = 0.0
 if correctionTarget == 'phi':
     # -1..-3% on the phi resolution (LArPb, 2026-10-24); larger nets, weight
     # decay and log E weights gave nothing more or were worse
     nn_dropout = 0.1
-weight_decay = 0.0
+nn_dropout = setting('nn_dropout', nn_dropout)
+weight_decay = setting('weight_decay', 0.0)
 # Event weights in the NN loss as a function of the TRUE energy (MC, used
 # only to define the training objective): w = (<n>/n(log E))^logEWeightPower,
 # n(log E) = training events in the log E bin of the event. 0 = no weights,
 # 1 = flat in log E (the continuous sample is ~uniform in E, so few events
 # at low energy). Weights clipped at maxEventWeight and normalised to mean 1.
-logEWeightPower = 0.0
+logEWeightPower = setting('logEWeightPower', 0.0)
 logEWeightBins = 30
 maxEventWeight = 50.0
-loss_type = 'huber'  # 'mse', 'mae' or 'huber'
+loss_type = setting('loss_type', 'huber')  # 'mse', 'mae' or 'huber'
 # Huber transition between the quadratic core and the linear tails, in
 # units of cell width: set it to roughly the core angular resolution so
 # that unpredictable outliers stop dominating the gradient.
-huber_delta = 0.05
+huber_delta = setting('huber_delta', 0.05)
 if correctionTarget == 'phi':
     huber_delta *= cellWidth/phiCellWidth   # same delta in mrad
-n_epochs = 200   # number of epochs to run
-batch_size = 512  # size of each batch
+n_epochs = setting('n_epochs', 200)  # number of epochs to run
+batch_size = setting('batch_size', 512)  # size of each batch
 lr_schedule_factor = 0.5    # LR reduction applied on plateau
 lr_schedule_patience = 10   # epochs without improvement before reducing LR
 
@@ -250,13 +253,13 @@ elif config == "LArPb":
 # and evaluation directory names: e.g. 'recentered' for the samples
 # reconstructed with recentrePositionWindow = True in the sliding-window
 # clustering. '' for the standard samples.
-sampleTag = ''
+sampleTag = setting('sampleTag', '')
 # High-energy extension: train on the 0.1-200 GeV sample (the 0.1-105 GeV one
 # merged with a 105-200 GeV one of the same density per GeV,
 # training_reconstruction_0to200[_<sampleTag>], made by
 # fullsim/run/angle_highE_production.sh) and evaluate also at 135 and 180 GeV.
 # Use it with its own runTag.
-highEnergy = False
+highEnergy = setting('highEnergy', False)
 if highEnergy:
     trainingDir = trainingDir.rsplit('training_reconstruction', 1)[0] + 'training_reconstruction_0to200/'
 if sampleTag:
@@ -285,7 +288,7 @@ os.makedirs(plotDir, exist_ok=True)
 
 # set to False on mac M-series otherwise code aborts on model(X_batch) evaluation with message
 # /AppleInternal/Library/BuildRoots/8e85887f-758c-11ee-a904-2a65a1af8551/Library/Caches/com.apple.xbs/Sources/MetalPerformanceShaders/MPSCore/Types/MPSNDArray.mm:84: failed assertion `[MPSNDArrayDescriptor sliceDimension:withSubrange:] error: subRange.start (8192) is not less than length of dimension[1] (10)'
-useGPU = True
+useGPU = setting('useGPU', True)
 # TODO: use CPU for evaluation, GPU for training
 
 #------------------

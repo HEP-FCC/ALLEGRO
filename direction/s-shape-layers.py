@@ -19,7 +19,7 @@ from scipy.interpolate import splrep, BSpline
 
 from scurve_common import (gridSizeTheta, mergedCellsTheta, nLayers,
                            cellWidth, position_in_cell, input_files, Sample,
-                           samples_dir)
+                           samples_dir, setting)
 
 #-----------------
 # overall settings
@@ -27,15 +27,17 @@ from scurve_common import (gridSizeTheta, mergedCellsTheta, nLayers,
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LKrW'
+config = setting('config', 'LKrW')
 # 'training'   : continuous-energy sample used to train the corrections
 # 'evaluation' : all discrete-energy samples (reconstruction_energy_*.root)
 #                used to evaluate them, merged
-sample = 'training'
+sample = setting('sample', 'training')
 debug = False
-maxEvents = None   # None: all events (per file)
+maxEvents = setting('maxEvents', None)  # None: all events (per file)
 
-inputFiles = input_files(config, sample, samplesDir=samplesDir)
+# variant of the samples (suffix of the sample directories, e.g. 'recentered_theta'; see input_files)
+sampleTag = setting('sampleTag', '')
+inputFiles = input_files(config, sample, sampleTag, samplesDir=samplesDir)
 if sample == 'training':
     plotDir = 'plots/' + config + '/layers/'
 else:
@@ -43,7 +45,7 @@ else:
 
 # Layer selection: minimum fraction of the cluster energy in the layer,
 # so that the layer barycentre is meaningful
-minEnergyFraction = 0.02
+minEnergyFraction = setting('minEnergyFraction', 0.02)
 
 # S-curve from mean residual in bins of nu. Residuals beyond
 # maxResidual (in units of the layer cell width) are excluded from the

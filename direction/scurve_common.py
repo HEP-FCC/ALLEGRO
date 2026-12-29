@@ -77,18 +77,71 @@ def position_in_cell(theta, nmerged):
     return np.mod((theta - (offsetTheta - 0.5*gridSizeTheta))/width, 1.0) - 0.5
 
 
+# Command line of the scripts. The scripts are configured by the settings block at the top of the file; the settings
+# written there as
+#     name = setting('name', default)
+# can also be given on the command line, with --set NAME=VALUE (repeated), VALUE being a Python literal (a text that
+# is not a literal is taken as a string), e.g.
+#     python3 s-shape-correction-2d.py --set config=LArPb --set runTag=test --set "nn_features=['nu_sincos', 'logE']"
+# so that a workflow can run them without editing them. The settings computed from them (e.g. file names) use the
+# values of the command line. --samples-dir is the folder of the samples (samples_dir()). Only the names of the
+# settings read with setting() in the script are accepted.
+_commandLine = None
+
+
+def _parse_command_line():
+    """--samples-dir and the --set values of the command line (parsed once)"""
+    global _commandLine
+    if _commandLine is None:
+        import argparse
+        import ast
+        import sys
+        # the settings of the script: the names read with setting('<name>', ...) in its source
+        with open(sys.argv[0]) as script:
+            known = set(re.findall(r"""setting\(\s*['"](\w+)['"]""", script.read()))
+        parser = argparse.ArgumentParser(
+            description='The settings are at the top of the script: those read with setting() can be changed '
+                        'with --set NAME=VALUE.',
+            epilog='settings of this script: ' + (', '.join(sorted(known)) or 'none'))
+        parser.add_argument('--samples-dir', default=None,
+                            help='folder containing the sample folders paper_<config>/ (default: the setting '
+                                 'samplesDir of the script)')
+        parser.add_argument('--set', action='append', default=[], metavar='NAME=VALUE',
+                            help='value of a setting (Python literal, or a string), repeated for several settings')
+        args = parser.parse_args()
+        values = {}
+        for item in args.set:
+            name, sep, text = item.partition('=')
+            if not sep or not name.strip():
+                parser.error(f'--set {item}: expected NAME=VALUE')
+            try:
+                values[name.strip()] = ast.literal_eval(text)
+            except (ValueError, SyntaxError):
+                values[name.strip()] = text
+        unknown = sorted(set(values) - known)
+        if unknown:
+            parser.error(f'unknown settings {unknown} (the settings of this script are {sorted(known)})')
+        _commandLine = (args.samples_dir, values)
+    return _commandLine
+
+
+def setting(name, default):
+    """Value of the setting name: that of the command line (--set name=value) if given, otherwise default"""
+    values = _parse_command_line()[1]
+    if name in values:
+        print(f'setting {name} = {values[name]!r} (command line)')
+        return values[name]
+    return default
+
+
 def samples_dir(default):
     """
     Folder containing the sample folders paper_<config>/: the command line
     option --samples-dir if given, otherwise `default` (the setting samplesDir
     at the top of the script).
     """
-    import argparse
-    parser = argparse.ArgumentParser(
-        description='The settings are at the top of the script; only the folder of the samples can be given here.')
-    parser.add_argument('--samples-dir', default=default,
-                        help='folder containing the sample folders paper_<config>/ (default: %(default)s)')
-    return parser.parse_args().samples_dir
+    folder = _parse_command_line()[0]
+    return default if folder is None else folder
 
 
 def input_files(config, sample, sampleTag='', highEnergy=False, samplesDir='.'):

@@ -13,7 +13,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 
-from scurve_common import read_sample, nLayers, layer_mid_radii, samples_dir
+from scurve_common import read_sample, nLayers, layer_mid_radii, samples_dir, setting
 
 #-----------------
 # overall settings
@@ -21,9 +21,9 @@ from scurve_common import read_sample, nLayers, layer_mid_radii, samples_dir
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-configs = {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'}
-sampleDir = 'clusters_for_angle'
-energies = [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000]   # MeV
+configs = setting('configs', {'LArPb': 'LAr/Pb', 'LKrW': 'LKr/W'})
+sampleDir = setting('sampleDir', 'clusters_for_angle')
+energies = setting('energies', [1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000])  # MeV
 filePattern = 'reconstruction_energy_{}_thetaMinMax_40.0_140.0_particle_gamma.root'
 minEnergyFraction = 0.02
 plotDir = 'plots/phi/'

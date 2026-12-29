@@ -1,0 +1,112 @@
+# Photon direction (ALLEGRO/direction, rules/direction.smk): S-curve corrections of the cluster theta and phi and
+# regression of the photon direction without the origin constraint, with the samples of the studies of the README of
+# ALLEGRO/direction (sizes as in fullsim/run/run_all_chain.sh), for the detector LAr/Pb.
+# usage (from the folder of the production):
+#   <ALLEGRO>/workflow/run.sh --configfile <ALLEGRO>/workflow/config/direction.yaml --config outdir=paper_LArPb
+# For LKr/W: direction: config: LKrW, with the detector of the LKr/W variant (see config.yaml: ecal_barrel_replacement).
+# A subset of the steps can be run with --config 'direction={targets: [correction]}' (or by giving the target files,
+# e.g. paper_LArPb/direction/results/layer_scurve_LArPb_recentered_theta.json).
+
+_drop_hits: &drop_hits [VertexBarrel, VertexEndcap, DCH_v2, SiWrB, SiWrD, MuonTaggerBarrel,
+                        MuonTaggerEndcap_positive, MuonTaggerEndcap_negative, LumiCal]
+
+# neighbour and noise maps made by the workflow in <outdir>/data
+reco:
+  data_folder: data
+  maps: true
+  # the cells are saved only for the samples that need them (reco_args: --saveCells)
+  args: "--reconstructPi0s false"
+  # linear per-layer theta weights in AugmentClustersFCCee: the per-layer barycentres of the S-curve corrections. The
+  # position window of the sliding-window clusters is re-centred in theta (sample tag recentered_theta) by the
+  # constant recentrePositionWindow of run_digi_reco_common.py (default true).
+  constants:
+    ecalBarrelThetaWeights: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  # the FCC-config with recentrePositionWindow, as long as it is not in the stack, e.g.
+  # fccconfig: /scratch/gmarchio/FCC-config-recentre/FCCee
+  fccconfig: null
+
+direction:
+  targets: [layer_fit, correction, correction_phi, mlp, transformer, origin_test, summary_plots, studies]
+  config: LArPb
+  # tag of the folders of the samples (the position window re-centred in theta), and NN trained on 0.1-105 GeV (true:
+  # 0.1-200 GeV, the sample training_reconstruction_0to200_<tag> and the evaluation at 135 and 180 GeV too)
+  sample_tag: recentered_theta
+  high_energy: false
+  # folders of the samples read by the scripts: samples of this configuration (see rules/direction.smk)
+  samples:
+    training_reconstruction_big_recentered_theta: training
+    # training_reconstruction_0to200_recentered_theta: [training, training_highE]
+    clusters_for_angle_recentered_theta: clusters
+    clusters_for_angle_allcells: clusters
+    # sample surface of the README (only for runs of the MLP or of the transformer with sample: surface)
+    # direction_reconstruction: direction_surface
+    direction2_reconstruction: direction_surface2
+    direction_vertex_reconstruction: direction_vertex
+  # settings of the scripts for a step, e.g. a shorter training of the transformer:
+  # settings:
+  #   transformer: {nEpochs: 5}
+  settings: {}
+
+samples:
+  # training of the S-curve corrections: photons uniform in E (0.1-105 GeV), theta 40-140 degrees
+  training:
+    particles: [gamma]
+    energy_range: [100, 105000]
+    theta_range: [40, 140]
+    events: 300000
+    drop_hits: *drop_hits
+    merge_sim: false
+    reco: true
+  # 105-200 GeV, with the same density per GeV as training (for high_energy: true)
+  # training_highE:
+  #   particles: [gamma]
+  #   energy_range: [105000, 200000]
+  #   theta_range: [40, 140]
+  #   events: 272000
+  #   drop_hits: *drop_hits
+  #   merge_sim: false
+  #   reco: true
+  # evaluation of the S-curve corrections (and origin test of the direction): photons at fixed energies, theta 40-140
+  # degrees, with all the cells of the ECAL barrel (clusters_for_angle_allcells, the same events)
+  clusters:
+    particles: [gamma]
+    energies: [300, 500, 1000, 5000, 10000, 20000, 30000, 50000, 75000, 100000]
+    theta_range: [40, 140]
+    events: 50000
+    drop_hits: *drop_hits
+    reco: true
+    reco_args: "--saveCells"
+  # regression of the direction: photons starting near the ECAL barrel with incidence angles independent of the
+  # position (surface: |z| < 1900 mm, surface2: |z| < 2900 mm) or from displaced vertices (vertex), energy uniform in
+  # log(E) in 0.5-100 GeV, with all the cells of the ECAL barrel. The default models (rules/direction.smk) are trained
+  # on the sample mix (surface2 + vertex).
+  # direction_surface:
+  #   generator: displaced_photons
+  #   particles: [gamma]
+  #   energy_range: [500, 100000]
+  #   generator_args: "--mode surface"
+  #   events: 1000000
+  #   drop_hits: *drop_hits
+  #   merge_sim: false
+  #   reco: true
+  #   reco_args: "--saveCells"
+  direction_surface2:
+    generator: displaced_photons
+    particles: [gamma]
+    energy_range: [500, 100000]
+    generator_args: "--mode surface --startZMax 2900"
+    events: 1000000
+    drop_hits: *drop_hits
+    merge_sim: false
+    reco: true
+    reco_args: "--saveCells"
+  direction_vertex:
+    generator: displaced_photons
+    particles: [gamma]
+    energy_range: [500, 100000]
+    generator_args: "--mode vertex --vertexZMax 500 --vertexRMax 500 --targetZMax 2900"
+    events: 500000
+    drop_hits: *drop_hits
+    merge_sim: false
+    reco: true
+    reco_args: "--saveCells"

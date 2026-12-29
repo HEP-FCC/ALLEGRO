@@ -36,7 +36,7 @@ import time
 import numpy as np
 import uproot
 
-from scurve_common import samples_dir
+from scurve_common import samples_dir, setting
 
 #-----------------
 # overall settings
@@ -44,26 +44,29 @@ from scurve_common import samples_dir
 # folder containing the samples paper_<config>/ (default: fullsim/run, for ALLEGRO in
 # fullsim/ALLEGRO and the script run from direction/); option --samples-dir
 samplesDir = samples_dir('../../run')
-config = 'LArPb'
-sample = 'surface'      # 'surface', 'mix' or 'origin'
-cellSource = 'all'      # 'all' or 'cluster'
+config = setting('config', 'LArPb')
+sample = setting('sample', 'surface')  # 'surface', 'mix' or 'origin'
+cellSource = setting('cellSource', 'all')  # 'all' or 'cluster'
 originPattern = 'reconstruction_energy_*_thetaMinMax_40.0_140.0_particle_gamma.root'
 # the 'all' and 'cluster' origin datasets must contain the same events (the origin
 # test compares them event by event), so the cluster-cell one reads the same file
 # names as the all-cell one (clusters_for_angle_recentered_theta also has 135/180 GeV)
-originFiles = [os.path.basename(f) for f in sorted(glob.glob(f'{samplesDir}/paper_LArPb/clusters_for_angle_allcells/{originPattern}'))]
+# from the evaluation sample of the clusters (clusters_for_angle[_<sampleTag>], as
+# in s-shape-correction-2d.py)
+sampleTag = setting('sampleTag', 'recentered_theta')
+originFiles = [os.path.basename(f) for f in sorted(glob.glob(f'{samplesDir}/paper_{config}/clusters_for_angle_allcells/{originPattern}'))]
 inputFiles = {
-    ('LArPb', 'surface', 'all'): [f'{samplesDir}/paper_LArPb/direction_reconstruction/production_reconstruction_particle_gamma.root'],
-    ('LArPb', 'surface', 'cluster'): [f'{samplesDir}/paper_LArPb/direction_reconstruction/production_reconstruction_particle_gamma.root'],
-    ('LArPb', 'mix', 'all'): [f'{samplesDir}/paper_LArPb/{s}_reconstruction/production_reconstruction_particle_gamma.root' for s in ['direction2', 'direction_vertex']],
-    ('LArPb', 'mix', 'cluster'): [f'{samplesDir}/paper_LArPb/{s}_reconstruction/production_reconstruction_particle_gamma.root' for s in ['direction2', 'direction_vertex']],
-    ('LArPb', 'origin', 'all'): [f'{samplesDir}/paper_LArPb/clusters_for_angle_allcells/{f}' for f in originFiles],
-    ('LArPb', 'origin', 'cluster'): [f'{samplesDir}/paper_LArPb/clusters_for_angle_recentered_theta/{f}' for f in originFiles],
+    (config, 'surface', 'all'): [f'{samplesDir}/paper_{config}/direction_reconstruction/production_reconstruction_particle_gamma.root'],
+    (config, 'surface', 'cluster'): [f'{samplesDir}/paper_{config}/direction_reconstruction/production_reconstruction_particle_gamma.root'],
+    (config, 'mix', 'all'): [f'{samplesDir}/paper_{config}/{s}_reconstruction/production_reconstruction_particle_gamma.root' for s in ['direction2', 'direction_vertex']],
+    (config, 'mix', 'cluster'): [f'{samplesDir}/paper_{config}/{s}_reconstruction/production_reconstruction_particle_gamma.root' for s in ['direction2', 'direction_vertex']],
+    (config, 'origin', 'all'): [f'{samplesDir}/paper_{config}/clusters_for_angle_allcells/{f}' for f in originFiles],
+    (config, 'origin', 'cluster'): [f'{samplesDir}/paper_{config}/clusters_for_angle{"_" + sampleTag if sampleTag else ""}/{f}' for f in originFiles],
 }
 outDir = 'data/direction/'
-maxEvents = None        # None = all (per file)
-chunkSize = 50000
-cellWindow = 0.25       # rad, half width in theta and phi around the leading cluster
+maxEvents = setting('maxEvents', None)  # None = all (per file)
+chunkSize = setting('chunkSize', 50000)
+cellWindow = setting('cellWindow', 0.25)  # rad, half width in theta and phi around the leading cluster
 
 allCellsName = 'ECalBarrelModuleThetaMergedPositioned'
 clusterCellsName = 'EMBCaloClusterCells'
